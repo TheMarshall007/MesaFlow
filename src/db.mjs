@@ -1,0 +1,147 @@
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, scryptSync } from 'node:crypto';
+
+const file = resolve(process.env.MESAFLOW_DB ?? 'data/mesaflow.sqlite');
+mkdirSync(dirname(file), { recursive: true });
+export const db = new DatabaseSync(file);
+db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+db.exec(`
+CREATE TABLE IF NOT EXISTS restaurants (
+  id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  logo_url TEXT NOT NULL DEFAULT '', primary_color TEXT NOT NULL DEFAULT '#c59b55',
+  accent_color TEXT NOT NULL DEFAULT '#f1d7a0', currency TEXT NOT NULL DEFAULT 'BRL'
+);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+  username TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen')),
+  pin_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE(restaurant_id, username)
+);
+CREATE TABLE IF NOT EXISTS dining_tables (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+  number INTEGER NOT NULL, area TEXT NOT NULL DEFAULT 'Salão', active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE(restaurant_id, number)
+);
+CREATE TABLE IF NOT EXISTS tabs (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+  table_id INTEGER NOT NULL REFERENCES dining_tables(id), code TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL DEFAULT '', festival_guests INTEGER NOT NULL DEFAULT 0,
+  opened_by INTEGER REFERENCES users(id), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')),
+  opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, closed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), category_id INTEGER REFERENCES categories(id),
+  name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'menu' CHECK(kind IN ('menu','festival')),
+  price_cents INTEGER NOT NULL DEFAULT 0,
+  options_json TEXT NOT NULL DEFAULT '[]', festival_eligible INTEGER NOT NULL DEFAULT 0,
+  available INTEGER NOT NULL DEFAULT 1, sells_extra INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS promotions (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('discount','festival_benefit')), days_json TEXT NOT NULL DEFAULT '[]',
+  start_time TEXT NOT NULL DEFAULT '00:00', end_time TEXT NOT NULL DEFAULT '23:59',
+  starts_on TEXT, ends_on TEXT, benefit_per_guest INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS promotion_products (
+  promotion_id INTEGER NOT NULL REFERENCES promotions(id) ON DELETE CASCADE,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  discount_price_cents INTEGER, PRIMARY KEY(promotion_id, product_id)
+);
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), tab_id INTEGER NOT NULL REFERENCES tabs(id),
+  source TEXT NOT NULL CHECK(source IN ('guest','server')), status TEXT NOT NULL DEFAULT 'new'
+    CHECK(status IN ('new','preparing','ready','served','cancelled')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS order_items (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), order_id INTEGER NOT NULL REFERENCES orders(id),
+  product_id INTEGER NOT NULL REFERENCES products(id), product_name TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity > 0),
+  options_json TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', unit_price_cents INTEGER NOT NULL,
+  promo_free_quantity INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS order_history (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), order_id INTEGER NOT NULL REFERENCES orders(id),
+  actor_id INTEGER REFERENCES users(id), action TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS service_calls (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), tab_id INTEGER NOT NULL REFERENCES tabs(id),
+  message TEXT NOT NULL DEFAULT 'Preciso de atendimento', assigned_user_id INTEGER REFERENCES users(id),
+  claimed_by INTEGER REFERENCES users(id), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','claimed','done')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tabs_restaurant_status ON tabs(restaurant_id,status);
+CREATE INDEX IF NOT EXISTS idx_orders_tab_created ON orders(tab_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_calls_status ON service_calls(restaurant_id,status,created_at);
+`);
+
+const hasRestaurant = db.prepare('SELECT id FROM restaurants WHERE slug = ?').get('koi-sushi');
+if (!hasRestaurant) {
+  const createRestaurant = db.prepare('INSERT INTO restaurants(slug,name) VALUES (?,?)');
+  const restaurantId = Number(createRestaurant.run('koi-sushi', 'Koi Sushi').lastInsertRowid);
+  const addUser = db.prepare('INSERT INTO users(restaurant_id,username,display_name,role,pin_salt,pin_hash) VALUES (?,?,?,?,?,?)');
+  for (const [username, display, role] of [['gerente','Gerente','manager'],['garcom','Garçom','server'],['cozinha','Cozinha','kitchen']]) {
+    const salt = randomBytes(16).toString('hex');
+    addUser.run(restaurantId, username, display, role, salt, scryptSync('1234', salt, 64).toString('hex'));
+  }
+  const addTable = db.prepare('INSERT INTO dining_tables(restaurant_id,number,area) VALUES (?,?,?)');
+  for (let n = 1; n <= 8; n++) addTable.run(restaurantId, n, n <= 4 ? 'Salão' : 'Deck');
+  const category = db.prepare('INSERT INTO categories(restaurant_id,name,sort_order) VALUES (?,?,?)');
+  const rolls = Number(category.run(restaurantId, 'Sushis e rolls', 1).lastInsertRowid);
+  const temaki = Number(category.run(restaurantId, 'Temakis', 2).lastInsertRowid);
+  const bebidas = Number(category.run(restaurantId, 'Bebidas', 3).lastInsertRowid);
+  const festival = Number(category.run(restaurantId, 'Festival / rodízio', 4).lastInsertRowid);
+  const addProduct = db.prepare('INSERT INTO products(restaurant_id,category_id,name,description,price_cents,options_json,festival_eligible) VALUES (?,?,?,?,?,?,?)');
+  const salmon = Number(addProduct.run(restaurantId, rolls, 'Uramaki salmão', 'Salmão, cream cheese e gergelim', 2890, JSON.stringify([{name:'Molho',choices:['Sem molho','Tarê','Ponzu']}]), 0).lastInsertRowid);
+  const tuna = Number(addProduct.run(restaurantId, rolls, 'Hot roll', 'Empanado e finalizado com tarê', 2590, JSON.stringify([{name:'Quantidade',choices:['6 peças','10 peças']}]), 0).lastInsertRowid);
+  const temakiId = Number(addProduct.run(restaurantId, temaki, 'Temaki salmão', 'Salmão, cebolinha e arroz', 3290, JSON.stringify([{name:'Arroz',choices:['Com arroz','Sem arroz']}]), 1).lastInsertRowid);
+  addProduct.run(restaurantId, bebidas, 'Chá verde gelado', 'Feito na casa', 990, '[]', 0);
+  db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents)
+    VALUES (?,?,?,?,?,?)`).run(restaurantId,festival,'Festival adulto','Preço por participante','festival',8990);
+  db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents)
+    VALUES (?,?,?,?,?,?)`).run(restaurantId,festival,'Festival infantil','Preço por participante','festival',4990);
+  const promoId = Number(db.prepare(`INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time,benefit_per_guest)
+    VALUES (?,?,?,?,?,?,?)`).run(restaurantId, 'Festival de quinta: 2 temakis por pessoa', 'festival_benefit', JSON.stringify([4]), '17:00','23:59',2).lastInsertRowid);
+  db.prepare('INSERT INTO promotion_products(promotion_id,product_id) VALUES (?,?)').run(promoId, temakiId);
+  const addTab = db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?)');
+  addTab.run(restaurantId, 1, 'KOI-101', 'Mesa 1 · comanda principal', 2, 2);
+}
+
+export function restaurantBySlug(slug) {
+  return db.prepare('SELECT * FROM restaurants WHERE slug = ?').get(slug);
+}
+
+export function safeRestaurantState(restaurantId) {
+  const restaurant = db.prepare('SELECT id,slug,name,logo_url,primary_color,accent_color,currency FROM restaurants WHERE id=?').get(restaurantId);
+  const tables = db.prepare('SELECT * FROM dining_tables WHERE restaurant_id=? AND active=1 ORDER BY number').all(restaurantId);
+  const tabs = db.prepare(`SELECT t.*, d.number AS table_number, d.area, u.display_name AS opened_by_name
+    FROM tabs t JOIN dining_tables d ON d.id=t.table_id LEFT JOIN users u ON u.id=t.opened_by
+    WHERE t.restaurant_id=? ORDER BY t.opened_at DESC`).all(restaurantId);
+  const categories = db.prepare('SELECT * FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurantId);
+  const products = db.prepare('SELECT * FROM products WHERE restaurant_id=? ORDER BY category_id,id').all(restaurantId).map(p=>({...p,options:JSON.parse(p.options_json)}));
+  const promotions = db.prepare(`SELECT p.*, GROUP_CONCAT(pp.product_id) AS product_ids FROM promotions p
+    LEFT JOIN promotion_products pp ON pp.promotion_id=p.id WHERE p.restaurant_id=? GROUP BY p.id ORDER BY p.id DESC`).all(restaurantId)
+    .map(p=>({...p,days:JSON.parse(p.days_json),productIds:p.product_ids?p.product_ids.split(',').map(Number):[],
+      prices:Object.fromEntries(db.prepare('SELECT product_id,discount_price_cents FROM promotion_products WHERE promotion_id=?').all(p.id).map(row=>[row.product_id,row.discount_price_cents]))}));
+  const orders = db.prepare(`SELECT o.*, t.code AS tab_code, d.number AS table_number,
+    json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,
+      'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity)) AS items
+    FROM orders o JOIN tabs t ON t.id=o.tab_id JOIN dining_tables d ON d.id=t.table_id
+    JOIN order_items i ON i.order_id=o.id WHERE o.restaurant_id=? GROUP BY o.id ORDER BY o.created_at DESC`).all(restaurantId)
+    .map(o=>({...o,items:JSON.parse(o.items)}));
+  const calls = db.prepare(`SELECT c.*,t.code AS tab_code,d.number AS table_number,
+    a.display_name AS assigned_name,u.display_name AS claimed_name FROM service_calls c JOIN tabs t ON t.id=c.tab_id
+    JOIN dining_tables d ON d.id=t.table_id LEFT JOIN users a ON a.id=c.assigned_user_id LEFT JOIN users u ON u.id=c.claimed_by
+    WHERE c.restaurant_id=? ORDER BY CASE c.status WHEN 'open' THEN 0 WHEN 'claimed' THEN 1 ELSE 2 END,c.created_at DESC`).all(restaurantId);
+  const staff = db.prepare('SELECT id,username,display_name,role,active FROM users WHERE restaurant_id=? ORDER BY id').all(restaurantId);
+  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,staff};
+}
