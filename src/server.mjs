@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { randomBytes, createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import QRCode from 'qrcode';
 import { db, restaurantBySlug, safeRestaurantState } from './db.mjs';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -147,6 +148,12 @@ const server=createServer(async(req,res)=>{
         if(m[2]==='logout'&&req.method==='POST') { const token=cookie(req,'mesaflow_session'); if(token) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(decodeURIComponent(token)));res.writeHead(204,{'set-cookie':'mesaflow_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'});return res.end(); }
         if(m[2].startsWith('staff')) {
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
+          if(req.method==='GET'&&(m=sub.match(/^\/tabs\/([^/]+)\/qr\.svg$/))) {
+            const tab=db.prepare('SELECT code FROM tabs WHERE restaurant_id=? AND code=?').get(restaurant.id,m[1]);if(!tab)return fail(res,404,'Comanda não encontrada');
+            const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');
+            const svg=await QRCode.toString(`${base}/?restaurant=${encodeURIComponent(restaurant.slug)}&tab=${encodeURIComponent(tab.code)}`,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
+            res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'});return res.end(svg);
+          }
           if(req.method==='GET'&&sub==='/state') return send(res,200,{...safeRestaurantState(restaurant.id),currentUser:{id:user.id,name:user.display_name,role:user.role}});
           if(req.method==='POST'&&sub==='/tabs') {
             if(user.role==='kitchen') return fail(res,403,'Perfil sem permissão'); const input=await body(req),table=db.prepare('SELECT * FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.tableId),restaurant.id);

@@ -27,6 +27,12 @@ test('cliente abre cardápio sem conta e gerente vê a operação autenticada',a
   const denied=await request('/api/restaurants/koi-sushi/staff/state');assert.equal(denied.response.status,401);
 });
 
+test('gerente recebe imagem SVG de QR autenticada para a comanda',async()=>{
+  const response=await fetch(`${base}/api/restaurants/koi-sushi/staff/tabs/KOI-101/qr.svg`,{headers:{cookie:managerCookie}});
+  assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/image\/svg\+xml/);assert.match(await response.text(),/<svg/);
+  const denied=await fetch(`${base}/api/restaurants/koi-sushi/staff/tabs/KOI-101/qr.svg`);assert.equal(denied.status,401);
+});
+
 test('pedido do cliente, festival e benefício promocional chegam à cozinha',async()=>{
   const {data:created}=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:1,label:'Teste festival'}});assert.ok(created.code);
   const guestPath=`/api/public/koi-sushi/tab/${created.code}`;const {data:menu}=await request(guestPath);const festival=menu.products.find(p=>p.kind==='festival');const temaki=menu.products.find(p=>p.name==='Temaki salmão');

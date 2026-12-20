@@ -9,5 +9,10 @@
     "dev": "node --watch src/server.mjs",
     "test": "node --test"
   },
-  "engines": { "node": ">=24.0.0" }
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
 }
