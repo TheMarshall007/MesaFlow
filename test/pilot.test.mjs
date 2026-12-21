@@ -267,5 +267,12 @@ test('historico gerencial preserva comandas separadas, horarios e consulta por m
 
 test('compositor do garcom usa controles de unidade e revisao com estimativa antes do envio',async()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/data-qty-step="-1"/);assert.match(app,/data-qty-step="1"/);assert.match(app,/data-order-summary/);assert.match(app,/data-order-total/);assert.match(app,/data-send-order disabled/);assert.match(app,/\/estimate/);assert.match(css,/\.staff-order-stepper/);assert.match(css,/max-height:calc\(100dvh - 28px\)/);
+  assert.match(app,/data-add-config/);assert.match(app,/data-cart-step="-1"/);assert.match(app,/data-cart-step="1"/);assert.match(app,/data-order-summary/);assert.match(app,/data-order-total/);assert.match(app,/data-send-order disabled/);assert.match(app,/\/estimate/);assert.match(css,/\.staff-order-stepper/);assert.match(css,/max-height:calc\(100dvh - 28px\)/);
+});
+
+test('pedido de garcom preserva o mesmo produto em configuracoes diferentes',async()=>{
+  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),product=state.data.products.find(item=>item.kind==='menu'&&item.options.some(group=>group.choices.length>1));assert.ok(product);const group=product.options.find(item=>item.choices.length>1),firstOptions=product.options.map(option=>({group:option.name,value:option.choices[0]})),secondOptions=product.options.map(option=>({group:option.name,value:option.name===group.name?option.choices[1]:option.choices[0]}));
+  const tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:7,label:'Duas configurações'}}),placed=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:tab.data.id,items:[{productId:product.id,quantity:1,options:firstOptions,note:'Com tare'},{productId:product.id,quantity:1,options:secondOptions,note:'Com ponzu'}]}});assert.equal(placed.response.status,201);
+  const refreshed=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),order=refreshed.data.orders.find(item=>item.id===placed.data.orderId),lines=order.items.filter(item=>item.productId===product.id);
+  assert.equal(lines.length,2);assert.notDeepEqual(lines[0].options,lines[1].options);assert.deepEqual(lines.map(item=>item.note),['Com tare','Com ponzu']);
 });
