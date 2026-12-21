@@ -132,6 +132,34 @@ for (const [name, imagePath] of demoPhotos) {
   db.prepare("UPDATE products SET image_path=? WHERE name=? AND image_path='' AND restaurant_id=(SELECT id FROM restaurants WHERE slug='koi-sushi')").run(imagePath, name);
 }
 
+
+// Realistic, repeatable operating scene kept separate from clean KOI-101.
+const koi = db.prepare("SELECT id FROM restaurants WHERE slug='koi-sushi'").get();
+if (koi) {
+  const rid=koi.id;
+  const displayNames=[['gerente','Marina Aoki'],['garcom','Lucas Sato'],['cozinha','Ren Nakamura']];
+  for (const [username,name] of displayNames) db.prepare("UPDATE users SET display_name=? WHERE restaurant_id=? AND username=? AND display_name IN ('Gerente','GarÃ§om','Cozinha')").run(name,rid,username);
+  const tea=db.prepare("SELECT id FROM products WHERE restaurant_id=? AND name LIKE 'Ch% verde gelado'").get(rid);
+  if (tea&&!db.prepare("SELECT id FROM promotions WHERE restaurant_id=? AND name='Pausa para o cha' ").get(rid)) {
+    const promo=Number(db.prepare("INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time) VALUES (?,?, 'discount','[]','00:00','23:59')").run(rid,'Pausa para o cha').lastInsertRowid);
+    db.prepare('INSERT INTO promotion_products(promotion_id,product_id,discount_price_cents) VALUES (?,?,?)').run(promo,tea.id,790);
+  }
+  const demoTables=[['KOI-D01',3,'Mesa 3 - jantar de casal',0],['KOI-D02',4,'Mesa 4 - festival em familia',2],['KOI-D03',6,'Mesa 6 - encontro',0]];
+  const server=db.prepare("SELECT id FROM users WHERE restaurant_id=? AND role='server' ORDER BY id LIMIT 1").get(rid)?.id;
+  for(const [code,number,label,guests] of demoTables) {
+    let tab=db.prepare('SELECT id FROM tabs WHERE restaurant_id=? AND code=?').get(rid,code);
+    if(!tab) {const table=db.prepare('SELECT id FROM dining_tables WHERE restaurant_id=? AND number=?').get(rid,number);if(table)tab={id:Number(db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?)').run(rid,table.id,code,label,guests,server).lastInsertRowid)};}
+    if(!tab||db.prepare('SELECT id FROM orders WHERE tab_id=?').get(tab.id))continue;
+    const products=db.prepare('SELECT id,name,price_cents FROM products WHERE restaurant_id=? ORDER BY id').all(rid),pick=name=>products.find(p=>p.name.startsWith(name));
+    const scenarios=code==='KOI-D01'?[['Uramaki',2,'new'],['Ch',2,'new']]:code==='KOI-D02'?[['Festival adulto',2,'preparing'],['Temaki',2,'preparing']]:[['Hot roll',1,'ready'],['Temaki',1,'ready']];
+    const order=Number(db.prepare('INSERT INTO orders(restaurant_id,tab_id,source,status) VALUES (?,?,?,?)').run(rid,tab.id,'server',scenarios[0][2]).lastInsertRowid);
+    for(const [name,quantity] of scenarios) {const product=pick(name);if(product)db.prepare("INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,unit_price_cents) VALUES (?,?,?,?,?,?)").run(rid,order,product.id,product.name,quantity,product.price_cents);}
+    db.prepare("INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,'created',?)").run(rid,order,server,JSON.stringify({source:'demo',code}));
+  }
+  const d02=db.prepare("SELECT id FROM tabs WHERE restaurant_id=? AND code='KOI-D02'").get(rid),existingCall=d02&&db.prepare("SELECT id FROM service_calls WHERE tab_id=?").get(d02.id);
+  if(d02&&!existingCall)db.prepare("INSERT INTO service_calls(restaurant_id,tab_id,message,assigned_user_id) VALUES (?,?,?,?)").run(rid,d02.id,'Pedir mais shari e confirmar alergia',server);
+}
+
 export function restaurantBySlug(slug) {
   return db.prepare('SELECT * FROM restaurants WHERE slug = ?').get(slug);
 }

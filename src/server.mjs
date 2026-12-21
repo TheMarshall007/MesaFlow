@@ -83,7 +83,7 @@ function lookupTab(slug,code) {
     WHERE t.restaurant_id=? AND t.code=?`).get(restaurant.id,code);
   return tab?{restaurant,tab}:null;
 }
-function addOrder({restaurantId,tabId,items,source,actorId=null}) {
+function prepareOrder({restaurantId,tabId,items}) {
   if(!Array.isArray(items)||!items.length||items.length>40) throw Object.assign(new Error('Inclua entre 1 e 40 itens'),{status:400});
   const tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=? AND status=\'open\'').get(tabId,restaurantId);
   if(!tab) throw Object.assign(new Error('Comanda fechada ou inválida'),{status:409});
@@ -116,6 +116,11 @@ function addOrder({restaurantId,tabId,items,source,actorId=null}) {
     if(discount) { const row=db.prepare('SELECT discount_price_cents FROM promotion_products WHERE promotion_id=? AND product_id=?').get(discount.id,p.id); if(row?.discount_price_cents!=null) unitPrice=Number(row.discount_price_cents); }
     return {product:p,quantity,selected,note,unitPrice,free};
   });
+  const totalCents=prepared.reduce((sum,item)=>sum+(item.quantity-item.free)*item.unitPrice,0);
+  return {tab,prepared,festivalCount,totalCents};
+}
+function addOrder({restaurantId,tabId,items,source,actorId=null}) {
+  const {prepared,festivalCount}=prepareOrder({restaurantId,tabId,items});
   const insertOrder=db.prepare('INSERT INTO orders(restaurant_id,tab_id,source) VALUES (?,?,?)');
   const orderId=Number(insertOrder.run(restaurantId,tabId,source).lastInsertRowid);
   const insertItem=db.prepare(`INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents,promo_free_quantity)
@@ -145,11 +150,16 @@ const server=createServer(async(req,res)=>{
       catch { return fail(res,404,'Imagem nÃ£o encontrada'); }
     }
     if(path.startsWith('/api/')) {
-      let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival))?$/);
+      let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival|estimate))?$/);
       if(m) {
         const found=lookupTab(m[1],m[2]); if(!found) return fail(res,404,'QR ou comanda não encontrados');
         const {restaurant,tab}=found;
         if(req.method==='GET'&&!m[3]) return send(res,200,customerView(restaurant,tab));
+        if(req.method==='POST'&&m[3]==='estimate') {
+          const input=await body(req),preview=prepareOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items});
+          return send(res,200,{totalCents:preview.totalCents,festivalGuests:preview.tab.festival_guests+preview.festivalCount,
+            items:preview.prepared.map(item=>({productId:item.product.id,quantity:item.quantity,freeQuantity:item.free,unitPriceCents:item.unitPrice,lineTotalCents:(item.quantity-item.free)*item.unitPrice}))});
+        }
         if(req.method==='POST'&&m[3]==='orders') {
           const input=await body(req),id=addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'guest'});
           const fresh=lookupTab(m[1],m[2]); return send(res,201,{orderId:id,...customerView(restaurant,fresh.tab)});
