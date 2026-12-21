@@ -112,6 +112,24 @@ test('promocao de preco mostra o novo valor ao cliente',async()=>{
   const customer=await request('/api/public/koi-sushi/tab/KOI-101'),promo=customer.data.promotions.find(p=>p.id===result.data.id);assert.equal(promo.prices[product.id],1990);
 });
 
+test('painel autenticado recebe chamados e atualizacoes em tempo real por SSE',async()=>{
+  const serverCookie=await login('garcom'),anonymous=await fetch(`${base}/api/restaurants/koi-sushi/staff/events`),denied=await fetch(`${base}/api/restaurants/koi-sushi/staff/events`,{headers:{cookie:kitchenCookie}});
+  assert.equal(anonymous.status,401);
+  assert.equal(denied.status,403);
+  const stream=await fetch(`${base}/api/restaurants/koi-sushi/staff/events`,{headers:{cookie:serverCookie,accept:'text/event-stream'}});
+  assert.equal(stream.status,200);assert.match(stream.headers.get('content-type'),/text\/event-stream/);
+  const reader=stream.body.getReader(),decoder=new TextDecoder();let buffer='';
+  const readUntil=async(expected)=>{let timer;try{return await Promise.race([ (async()=>{while(!buffer.includes(expected)){const item=await reader.read();if(item.done)throw new Error('Stream SSE encerrado inesperadamente');buffer+=decoder.decode(item.value,{stream:true});}const result=buffer;buffer=buffer.slice(buffer.indexOf(expected)+expected.length);return result;})(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Evento SSE ausente: ${expected}`)),1500);})]);}finally{clearTimeout(timer);}};
+  try{
+    await readUntil('event: ready');
+    const tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:4,label:'Chamada em tempo real'}});
+    const opened=await request(`/api/public/koi-sushi/tab/${tab.data.code}/calls`,{method:'POST',body:{message:'Preciso de atendimento'}});assert.equal(opened.response.status,201);
+    assert.match(await readUntil('event: calls_changed'),/data: \{\}/);
+    const claimed=await request(`/api/restaurants/koi-sushi/staff/calls/${opened.data.id}/claim`,{method:'PATCH',cookie:serverCookie});assert.equal(claimed.response.status,200);
+    assert.match(await readUntil('event: calls_changed'),/data: \{\}/);
+  }finally{await reader.cancel();}
+});
+
 test('chamado aparece na fila e pode ser assumido pela equipe',async()=>{
   const opened=await request('/api/public/koi-sushi/tab/KOI-101/calls',{method:'POST',body:{message:'Tirar uma dúvida'}});assert.equal(opened.response.status,201);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.ok(state.data.calls.some(c=>c.id===opened.data.id));

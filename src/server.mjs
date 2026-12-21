@@ -134,6 +134,27 @@ function addOrder({restaurantId,tabId,items,source,actorId=null}) {
 function requireStaff(req,res,restaurant,roles=[]) {
   const user=auth(req,restaurant.id,roles); if(!user) { fail(res,401,'Sessão necessária'); return null; } return user;
 }
+const callStreams=new Map();
+function publishCallChange(restaurantId) {
+  for(const stream of callStreams.get(restaurantId)??[]) {
+    if(!auth(stream.req,restaurantId,['server','manager'])) { stream.res.end(); continue; }
+    stream.res.write('event: calls_changed\ndata: {}\n\n');
+  }
+}
+function openCallStream(req,res,restaurant) {
+  const user=requireStaff(req,res,restaurant);
+  if(!user)return true;
+  if(user.role==='kitchen') { fail(res,403,'A cozinha não recebe chamados'); return true; }
+  res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
+  res.write('event: ready\ndata: {}\n\n');
+  const stream={req,res},streams=callStreams.get(restaurant.id)??new Set();streams.add(stream);callStreams.set(restaurant.id,streams);
+  const heartbeat=setInterval(()=>{
+    if(!auth(req,restaurant.id,['server','manager'])) { res.end(); return; }
+    res.write(': keep-alive\n\n');
+  },25_000);heartbeat.unref();
+  res.on('close',()=>{clearInterval(heartbeat);streams.delete(stream);if(!streams.size)callStreams.delete(restaurant.id);});
+  return true;
+}
 
 const server=createServer(async(req,res)=>{
   try {
@@ -174,7 +195,7 @@ const server=createServer(async(req,res)=>{
           const assigned=db.prepare('SELECT u.id FROM tabs t JOIN users u ON u.id=t.opened_by WHERE t.id=? AND u.role=\'server\'').get(tab.id)?.id??null;
           const result=db.prepare('INSERT INTO service_calls(restaurant_id,tab_id,message,assigned_user_id) VALUES (?,?,?,?)')
             .run(restaurant.id,tab.id,String((await body(req)).message??'Preciso de atendimento').slice(0,180),assigned);
-          return send(res,201,{id:Number(result.lastInsertRowid)});
+          publishCallChange(restaurant.id);return send(res,201,{id:Number(result.lastInsertRowid)});
         }
         if(req.method==='POST'&&m[3]==='festival') {
           const input=await body(req),guests=Number(input.guests);
@@ -189,7 +210,8 @@ const server=createServer(async(req,res)=>{
       m=path.match(/^\/api\/restaurants\/([^/]+)\/(login|logout|staff(?:\/.*)?)$/);
       if(m) {
         const restaurant=restaurantBySlug(m[1]); if(!restaurant) return fail(res,404,'Restaurante não encontrado');
-        if(m[2]==='login'&&req.method==='POST') {
+        if(req.method==='GET'&&m[2]==='staff/events') return openCallStream(req,res,restaurant);
+        if(m[2]==='login' &&req.method==='POST') {
           const input=await body(req),user=db.prepare('SELECT * FROM users WHERE restaurant_id=? AND username=? AND active=1').get(restaurant.id,String(input.username??''));
           if(!user||!/^\d{4,12}$/.test(String(input.pin??''))) return fail(res,401,'Usuário ou PIN incorreto');
           const expected=Buffer.from(user.pin_hash,'hex'),actual=scryptSync(String(input.pin),user.pin_salt,64);
@@ -262,7 +284,7 @@ const server=createServer(async(req,res)=>{
             if(user.role==='kitchen')return fail(res,403,'A cozinha nao gerencia chamados');
             const callId=Number(m[1]),action=m[2],call=db.prepare('SELECT id FROM service_calls WHERE id=? AND restaurant_id=? AND status!=\'done\'').get(callId,restaurant.id);
             if(!call)return fail(res,404,'Chamada não encontrada'); db.prepare(`UPDATE service_calls SET status=?,claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-              .run(action==='done'?'done':'claimed',user.id,callId); return send(res,200,{ok:true});
+              .run(action==='done'?'done':'claimed',user.id,callId); publishCallChange(restaurant.id);return send(res,200,{ok:true});
           }
           if(req.method==='PATCH'&&sub==='/tab') {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=?').get(Number(input.id),restaurant.id);
@@ -341,4 +363,4 @@ const server=createServer(async(req,res)=>{
   } catch(error) { console.error(error);return fail(res,error.status??500,error.status?error.message:'Erro interno'); }
 });
 server.listen(port,host,()=>console.log(`MesaFlow disponível em http://${host}:${port}`));
-process.on('SIGINT',()=>{server.close(()=>{db.close();process.exit(0);});});
+process.on('SIGINT',()=>{for(const streams of callStreams.values())for(const stream of streams)stream.res.end();server.close(()=>{db.close();process.exit(0);});});
