@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "demo:reset": "node scripts/reset-demo.mjs"
   },
   "engines": {
     "node": ">=24.0.0"

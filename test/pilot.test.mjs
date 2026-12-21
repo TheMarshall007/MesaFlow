@@ -1,6 +1,6 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn,spawnSync } from 'node:child_process';
 import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +34,16 @@ test('start page separates clean and operational demo flows',async()=>{
   assert.ok(state.data.orders.some(order=>order.status==='new'));assert.ok(state.data.orders.some(order=>order.status==='preparing'));assert.ok(state.data.orders.some(order=>order.status==='ready'));
   assert.ok(state.data.calls.some(call=>call.tab_code==='KOI-D02'&&call.status==='open'));
   const clean=await request('/api/public/koi-sushi/tab/KOI-101');assert.equal(clean.data.orders.length,0);
+});
+
+test('demo reset restores reserved tabs without changing the clean tab',async()=>{
+  const reset=spawnSync(process.execPath,['scripts/reset-demo.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,MESAFLOW_DB:join(temp,'test.sqlite')},encoding:'utf8'});
+  assert.equal(reset.status,0,reset.stderr);assert.match(reset.stdout,/KOI-D01\/02\/03/);
+  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});
+  assert.equal(state.data.tabs.filter(tab=>/^KOI-D0[123]$/.test(tab.code)).length,3);
+  for(const status of ['new','preparing','ready'])assert.ok(state.data.orders.some(order=>order.status===status));
+  assert.ok(state.data.calls.some(call=>call.tab_code==='KOI-D02'&&call.status==='open'));
+  assert.equal((await request('/api/public/koi-sushi/tab/KOI-101')).data.orders.length,0);
 });
 
 test('gerente recebe imagem SVG de QR autenticada para a comanda',async()=>{

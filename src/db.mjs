@@ -135,8 +135,8 @@ for (const [name, imagePath] of demoPhotos) {
 
 // Realistic, repeatable operating scene kept separate from clean KOI-101.
 const koi = db.prepare("SELECT id FROM restaurants WHERE slug='koi-sushi'").get();
-if (koi) {
-  const rid=koi.id;
+export function seedDemoScenario(rid=koi?.id) {
+  if(!rid)return;
   const displayNames=[['gerente','Marina Aoki'],['garcom','Lucas Sato'],['cozinha','Ren Nakamura']];
   for (const [username,name] of displayNames) db.prepare("UPDATE users SET display_name=? WHERE restaurant_id=? AND username=? AND display_name IN ('Gerente','GarÃ§om','Cozinha')").run(name,rid,username);
   const tea=db.prepare("SELECT id FROM products WHERE restaurant_id=? AND name LIKE 'Ch% verde gelado'").get(rid);
@@ -159,6 +159,7 @@ if (koi) {
   const d02=db.prepare("SELECT id FROM tabs WHERE restaurant_id=? AND code='KOI-D02'").get(rid),existingCall=d02&&db.prepare("SELECT id FROM service_calls WHERE tab_id=?").get(d02.id);
   if(d02&&!existingCall)db.prepare("INSERT INTO service_calls(restaurant_id,tab_id,message,assigned_user_id) VALUES (?,?,?,?)").run(rid,d02.id,'Pedir mais shari e confirmar alergia',server);
 }
+seedDemoScenario();
 
 export function restaurantBySlug(slug) {
   return db.prepare('SELECT * FROM restaurants WHERE slug = ?').get(slug);
