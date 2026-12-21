@@ -139,6 +139,10 @@ const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,`http://${req.headers.host??'localhost'}`),path=url.pathname;
     if(req.method==='GET'&&path==='/api/health') return send(res,200,{ok:true,product:'MesaFlow',version:'0.1.0'});
+    if(req.method==='GET'&&path==='/'&&url.searchParams.get('restaurant')&&url.searchParams.get('tab')) {
+      const slug=encodeURIComponent(url.searchParams.get('restaurant')),code=encodeURIComponent(url.searchParams.get('tab'));
+      res.writeHead(302,{location:`/r/${slug}/mesa/${code}`,'cache-control':'no-store'});return res.end();
+    }
     let imageMatch=path.match(/^\/api\/public\/([^/]+)\/products\/(\d+)\/image$/);
     if(imageMatch&&req.method==='GET') {
       const restaurant=restaurantBySlug(imageMatch[1]);
@@ -198,12 +202,18 @@ const server=createServer(async(req,res)=>{
         if(m[2].startsWith('staff')) {
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
           if(req.method==='GET'&&(m=sub.match(/^\/tabs\/([^/]+)\/qr\.svg$/))) {
+            if(user.role==='kitchen')return fail(res,403,'Perfil sem permissao');
             const tab=db.prepare('SELECT code FROM tabs WHERE restaurant_id=? AND code=?').get(restaurant.id,m[1]);if(!tab)return fail(res,404,'Comanda não encontrada');
             const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');
-            const svg=await QRCode.toString(`${base}/?restaurant=${encodeURIComponent(restaurant.slug)}&tab=${encodeURIComponent(tab.code)}`,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
+            const svg=await QRCode.toString(`${base}/r/${encodeURIComponent(restaurant.slug)}/mesa/${encodeURIComponent(tab.code)}`,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
             res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'});return res.end(svg);
           }
-          if(req.method==='GET'&&sub==='/state') return send(res,200,{...safeRestaurantState(restaurant.id),currentUser:{id:user.id,name:user.display_name,role:user.role}});
+          if(req.method==='GET'&&sub==='/state') {
+            const state=safeRestaurantState(restaurant.id),currentUser={id:user.id,name:user.display_name,role:user.role};
+            if(user.role==='manager')return send(res,200,{...state,currentUser});
+            if(user.role==='server')return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs:state.tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders:state.orders,calls:state.calls,currentUser});
+            return send(res,200,{restaurant:state.restaurant,orders:state.orders,currentUser});
+          }
           if(req.method==='POST'&&sub==='/tabs') {
             if(user.role==='kitchen') return fail(res,403,'Perfil sem permissão'); const input=await body(req),table=db.prepare('SELECT * FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.tableId),restaurant.id);
             if(!table) return fail(res,400,'Mesa inválida'); const code=`${restaurant.slug.slice(0,3).toUpperCase()}-${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -221,7 +231,8 @@ const server=createServer(async(req,res)=>{
             if(user.role==='server'&&input.status!=='cancelled') return fail(res,403,'Garçom só pode cancelar pedido');
             if(user.role==='kitchen'&&input.status==='cancelled') return fail(res,403,'Cozinha não pode cancelar pedido');
             if(!['new','preparing','ready','served','cancelled'].includes(input.status)) return fail(res,400,'Estado inválido');
-            const order=db.prepare('SELECT id FROM orders WHERE id=? AND restaurant_id=?').get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');
+            const order=db.prepare('SELECT id,status FROM orders WHERE id=? AND restaurant_id=?').get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');
+            if(user.role==='kitchen'&&{new:'preparing',preparing:'ready',ready:'served'}[order.status]!==input.status)return fail(res,403,'Transicao de preparo nao permitida');
             if(input.status==='cancelled') {
               const festivalOrder=db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS count FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND p.kind='festival'`).get(orderId).count;
               if(festivalOrder) {
@@ -248,6 +259,7 @@ const server=createServer(async(req,res)=>{
             return send(res,200,{ok:true});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/calls\/(\d+)\/(claim|done)$/))) {
+            if(user.role==='kitchen')return fail(res,403,'A cozinha nao gerencia chamados');
             const callId=Number(m[1]),action=m[2],call=db.prepare('SELECT id FROM service_calls WHERE id=? AND restaurant_id=? AND status!=\'done\'').get(callId,restaurant.id);
             if(!call)return fail(res,404,'Chamada não encontrada'); db.prepare(`UPDATE service_calls SET status=?,claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
               .run(action==='done'?'done':'claimed',user.id,callId); return send(res,200,{ok:true});
@@ -319,7 +331,8 @@ const server=createServer(async(req,res)=>{
       return fail(res,404,'Rota não encontrada');
     }
     if(req.method==='GET') {
-      const requested=decodeURIComponent(path==='/'?'/index.html':path),file=resolve(root,'.'+requested);
+      const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|equipe|gestao)$/.test(path);
+      const requested=decodeURIComponent(path==='/'||appRoute?'/index.html':path),file=resolve(root,'.'+requested);
       if(!file.startsWith(root+sep)&&file!==root) return fail(res,403,'Acesso negado');
       try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache'});return res.end(data); }
       catch { return fail(res,404,'Arquivo não encontrado'); }

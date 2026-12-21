@@ -36,6 +36,24 @@ test('start page separates clean and operational demo flows',async()=>{
   const clean=await request('/api/public/koi-sushi/tab/KOI-101');assert.equal(clean.data.orders.length,0);
 });
 
+test('customer, team and management routes load directly; old QR links redirect',async()=>{
+  for(const path of ['/r/koi-sushi/mesa/KOI-101','/r/koi-sushi/equipe','/r/koi-sushi/gestao']){
+    const response=await fetch(base+path);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/text\/html/);assert.match(await response.text(),/id="app"/);
+  }
+  const old=await fetch(`${base}/?restaurant=koi-sushi&tab=KOI-101`,{redirect:'manual'});assert.equal(old.status,302);assert.equal(old.headers.get('location'),'/r/koi-sushi/mesa/KOI-101');
+});
+
+test('staff state and actions follow role permissions',async()=>{
+  const serverCookie=await login('garcom'),manager=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),server=await request('/api/restaurants/koi-sushi/staff/state',{cookie:serverCookie}),kitchen=await request('/api/restaurants/koi-sushi/staff/state',{cookie:kitchenCookie});
+  assert.ok(manager.data.staff.length);assert.equal(server.data.staff,undefined);assert.ok(Array.isArray(server.data.calls));assert.ok(server.data.tables.length);assert.equal(kitchen.data.calls,undefined);assert.equal(kitchen.data.tables,undefined);assert.ok(kitchen.data.orders.length);
+  const demoCall=kitchen.data.orders.length&&((await request('/api/public/koi-sushi/tab/KOI-D02/calls',{method:'POST',body:{message:'teste'}})).data.id);
+  const deniedCall=await request(`/api/restaurants/koi-sushi/staff/calls/${demoCall}/claim`,{method:'PATCH',cookie:kitchenCookie});assert.equal(deniedCall.response.status,403);
+  const deniedQr=await fetch(`${base}/api/restaurants/koi-sushi/staff/tabs/KOI-101/qr.svg`,{headers:{cookie:kitchenCookie}});assert.equal(deniedQr.status,403);
+  const newOrder=kitchen.data.orders.find(order=>order.status==='new');assert.ok(newOrder);
+  const skipped=await request(`/api/restaurants/koi-sushi/staff/orders/${newOrder.id}`,{method:'PATCH',cookie:kitchenCookie,body:{status:'ready'}});assert.equal(skipped.response.status,403);
+  const forbidden=await request('/api/restaurants/koi-sushi/staff/products',{method:'POST',cookie:serverCookie,body:{name:'Blocked'}});assert.equal(forbidden.response.status,403);
+});
+
 test('demo reset restores reserved tabs without changing the clean tab',async()=>{
   const reset=spawnSync(process.execPath,['scripts/reset-demo.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,MESAFLOW_DB:join(temp,'test.sqlite')},encoding:'utf8'});
   assert.equal(reset.status,0,reset.stderr);assert.match(reset.stdout,/KOI-D01\/02\/03/);
