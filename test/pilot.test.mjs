@@ -220,3 +220,14 @@ test('chamado aparece na fila e pode ser assumido pela equipe',async()=>{
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.ok(state.data.calls.some(c=>c.id===opened.data.id));
   const claimed=await request(`/api/restaurants/koi-sushi/staff/calls/${opened.data.id}/claim`,{method:'PATCH',cookie:managerCookie});assert.equal(claimed.response.status,200);
 });
+
+test('cartao de chamado oferece lancamento e consulta da comanda vinculada',async()=>{
+  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),product=state.data.products.find(p=>p.kind==='menu');
+  const tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:8,label:'Atalho no chamado'}});
+  const order=await request(`/api/public/koi-sushi/tab/${tab.data.code}/orders`,{method:'POST',body:{items:[{productId:product.id,quantity:2,note:'Sem cebolinha'}]}});assert.equal(order.response.status,201);
+  const opened=await request(`/api/public/koi-sushi/tab/${tab.data.code}/calls`,{method:'POST',body:{message:'Adicionar outro item'}});assert.equal(opened.response.status,201);
+  const staff=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),call=staff.data.calls.find(item=>item.id===opened.data.id);
+  assert.equal(call.tab_id,tab.data.id);assert.ok(staff.data.orders.some(item=>item.tab_code===tab.data.code&&item.items.some(line=>line.productId===product.id)));
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(app,/data-call-order="\$\{c\.tab_id\}"/);assert.match(app,/data-call-tab="\$\{c\.id\}"/);assert.match(app,/function showCallTab\(/);assert.match(app,/showStaffOrder\(d,Number\(b\.dataset\.callOrder\)\)/);
+});
