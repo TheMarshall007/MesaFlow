@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
 );
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
-  username TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen')),
+  username TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen','cashier')),
   pin_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
   UNIQUE(restaurant_id, username)
 );
@@ -92,6 +92,23 @@ CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS restaurant_qr_settings (
+  restaurant_id INTEGER PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
+  show_menu INTEGER NOT NULL DEFAULT 1, show_prices INTEGER NOT NULL DEFAULT 1,
+  show_items INTEGER NOT NULL DEFAULT 1, show_total INTEGER NOT NULL DEFAULT 1,
+  allow_orders INTEGER NOT NULL DEFAULT 1, allow_calls INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS table_qr_overrides (
+  table_id INTEGER PRIMARY KEY REFERENCES dining_tables(id) ON DELETE CASCADE,
+  show_menu INTEGER NOT NULL, show_prices INTEGER NOT NULL, show_items INTEGER NOT NULL,
+  show_total INTEGER NOT NULL, allow_orders INTEGER NOT NULL, allow_calls INTEGER NOT NULL,
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS tab_transfers (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), tab_id INTEGER NOT NULL REFERENCES tabs(id),
+  from_table_id INTEGER NOT NULL REFERENCES dining_tables(id), to_table_id INTEGER NOT NULL REFERENCES dining_tables(id),
+  actor_id INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS idx_tabs_restaurant_status ON tabs(restaurant_id,status);
 CREATE INDEX IF NOT EXISTS idx_orders_tab_created ON orders(tab_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_calls_status ON service_calls(restaurant_id,status,created_at);
@@ -102,6 +119,12 @@ if(!tableColumns.some(column=>column.name==='table_token'))db.exec('ALTER TABLE 
 for(const table of db.prepare("SELECT id FROM dining_tables WHERE table_token IS NULL OR table_token=''").all())db.prepare('UPDATE dining_tables SET table_token=? WHERE id=?').run(randomBytes(32).toString('base64url'),table.id);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tables_table_token ON dining_tables(table_token)');
 const tabColumns=db.prepare('PRAGMA table_info(tabs)').all();
+const userRoleSql=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get()?.sql||'';
+if(!userRoleSql.includes("'cashier'")) {
+  db.exec('PRAGMA foreign_keys=OFF; PRAGMA legacy_alter_table=ON; BEGIN IMMEDIATE; ALTER TABLE users RENAME TO users_legacy;');
+  db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY,restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),username TEXT NOT NULL,display_name TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen','cashier')),pin_salt TEXT NOT NULL,pin_hash TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,UNIQUE(restaurant_id,username)); INSERT INTO users SELECT * FROM users_legacy; DROP TABLE users_legacy; COMMIT; PRAGMA legacy_alter_table=OFF; PRAGMA foreign_keys=ON;");
+}
+db.prepare('INSERT OR IGNORE INTO restaurant_qr_settings(restaurant_id) SELECT id FROM restaurants').run();
 if(!tabColumns.some(column=>column.name==='customer_token'))db.exec('ALTER TABLE tabs ADD COLUMN customer_token TEXT');
 if(!tabColumns.some(column=>column.name==='customer_access_code'))db.exec('ALTER TABLE tabs ADD COLUMN customer_access_code TEXT');
 if(!tabColumns.some(column=>column.name==='customer_code_required'))db.exec('ALTER TABLE tabs ADD COLUMN customer_code_required INTEGER NOT NULL DEFAULT 0');
@@ -149,6 +172,7 @@ if (!hasRestaurant) {
   const addTab = db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,customer_access_code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?,?,?)');
   addTab.run(restaurantId, 1, 'KOI-101', randomBytes(32).toString('base64url'), makeCustomerAccessCode(), 'Mesa 1 · comanda principal', 0, 2);
 }
+db.prepare('INSERT OR IGNORE INTO restaurant_qr_settings(restaurant_id) SELECT id FROM restaurants').run();
 
 const demoPhotos = new Map([
   ['Uramaki salmão', '/images/products/uramaki-salmon.jpg'], ['Hot roll', '/images/products/hot-roll.jpg'],
@@ -213,6 +237,8 @@ export function restaurantBySlug(slug) {
 export function safeRestaurantState(restaurantId) {
   const restaurant = db.prepare('SELECT id,slug,name,logo_url,primary_color,accent_color,currency FROM restaurants WHERE id=?').get(restaurantId);
   const tables = db.prepare('SELECT * FROM dining_tables WHERE restaurant_id=? AND active=1 ORDER BY number').all(restaurantId);
+  const qrSettings=db.prepare('SELECT show_menu,show_prices,show_items,show_total,allow_orders,allow_calls FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurantId);
+  for(const table of tables)table.qrOverride=db.prepare('SELECT show_menu,show_prices,show_items,show_total,allow_orders,allow_calls FROM table_qr_overrides WHERE table_id=?').get(table.id)||null;
   const tabs = db.prepare(`SELECT t.*, d.number AS table_number, d.area, u.display_name AS opened_by_name
     FROM tabs t JOIN dining_tables d ON d.id=t.table_id LEFT JOIN users u ON u.id=t.opened_by
     WHERE t.restaurant_id=? ORDER BY t.opened_at DESC`).all(restaurantId);
@@ -237,5 +263,5 @@ export function safeRestaurantState(restaurantId) {
     FROM table_arrivals a JOIN tabs t ON t.id=a.tab_id JOIN dining_tables d ON d.id=t.table_id
     LEFT JOIN users u ON u.id=a.closed_by WHERE a.restaurant_id=? AND a.status='open' ORDER BY a.arrived_at,a.id`).all(restaurantId);
   const staff = db.prepare('SELECT id,username,display_name,role,active FROM users WHERE restaurant_id=? ORDER BY id').all(restaurantId);
-  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff};
+  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings};
 }
