@@ -5,6 +5,7 @@ import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 
 let processServer,base,temp,managerCookie,kitchenCookie;
 async function request(path,{method='GET',body,cookie}={}) {
@@ -58,6 +59,12 @@ test('customer, team and management routes load directly; old QR links redirect'
   const old=await fetch(`${base}/?restaurant=koi-sushi&tab=KOI-101`,{redirect:'manual'});assert.equal(old.status,302);assert.equal(old.headers.get('location'),'/r/koi-sushi/mesa/KOI-101');
 });
 
+test('texto do carrinho explica cortesias e conserva caracteres UTF-8',async()=>{
+  const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(source,/data-promotion-note/);assert.match(source,/Observação para a cozinha \(opcional\)/);assert.match(source,/Enviar pedido à cozinha/);assert.match(source,/CONFIRME A AÇÃO/);
+  assert.doesNotMatch(source,/A A\?\?O|Observa\?\?|Sem op\?\?es|pedido \? cozinha|ser\? removido/);
+});
+
 test('staff state and actions follow role permissions',async()=>{
   const serverCookie=await login('garcom'),manager=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),server=await request('/api/restaurants/koi-sushi/staff/state',{cookie:serverCookie}),kitchen=await request('/api/restaurants/koi-sushi/staff/state',{cookie:kitchenCookie});
   assert.ok(manager.data.staff.length);assert.equal(server.data.staff,undefined);assert.ok(Array.isArray(server.data.calls));assert.ok(server.data.tables.length);assert.equal(kitchen.data.calls,undefined);assert.equal(kitchen.data.tables,undefined);assert.ok(kitchen.data.orders.length);
@@ -80,6 +87,18 @@ test('demo reset restores reserved tabs without changing the clean tab',async()=
   assert.equal((await request('/api/public/koi-sushi/tab/KOI-101')).data.orders.length,0);
 });
 
+test('migration adiciona identificacao e nome de promocao a itens existentes',async()=>{
+  const legacyPath=join(temp,'legacy.sqlite'),legacy=new DatabaseSync(legacyPath);
+  legacy.exec(`CREATE TABLE order_items (
+    id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL, order_id INTEGER NOT NULL, product_id INTEGER NOT NULL,
+    product_name TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity > 0), options_json TEXT NOT NULL DEFAULT '[]',
+    note TEXT NOT NULL DEFAULT '', unit_price_cents INTEGER NOT NULL, promo_free_quantity INTEGER NOT NULL DEFAULT 0
+  )`);legacy.close();
+  const migrated=spawnSync(process.execPath,['--input-type=module','-e',"import('./src/db.mjs').then(({db})=>db.close())"],{cwd:new URL('..',import.meta.url),env:{...process.env,MESAFLOW_DB:legacyPath},encoding:'utf8'});
+  assert.equal(migrated.status,0,migrated.stderr);const db=new DatabaseSync(legacyPath,{readOnly:true});
+  try{const columns=db.prepare('PRAGMA table_info(order_items)').all().map(column=>column.name);assert.ok(columns.includes('promotion_id'));assert.ok(columns.includes('promotion_name'));}finally{db.close();}
+});
+
 test('gerente recebe imagem SVG de QR autenticada para a comanda',async()=>{
   const response=await fetch(`${base}/api/restaurants/koi-sushi/staff/tabs/KOI-101/qr.svg`,{headers:{cookie:managerCookie}});
   assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/image\/svg\+xml/);assert.match(await response.text(),/<svg/);
@@ -100,8 +119,8 @@ test('gerente atualiza foto de produto e cliente recebe WebP no escopo do restau
 test('pedido do cliente, festival e benefício promocional chegam à cozinha',async()=>{
   const {data:created}=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:1,label:'Teste festival'}});assert.ok(created.code);
   const guestPath=`/api/public/koi-sushi/tab/${created.code}`;const {data:menu}=await request(guestPath);const festival=menu.products.find(p=>p.kind==='festival');const temaki=menu.products.find(p=>p.name==='Temaki salmão');
-  const today=new Date().getDay();const promo=await request('/api/restaurants/koi-sushi/staff/promotions',{method:'POST',cookie:managerCookie,body:{name:'Benefício de teste',kind:'festival_benefit',days:[today],startTime:'00:00',endTime:'23:59',benefitPerGuest:2,productIds:[temaki.id]}});assert.equal(promo.response.status,201);
-  const edited=await request(`/api/restaurants/koi-sushi/staff/promotions/${promo.data.id}`,{method:'PATCH',cookie:managerCookie,body:{name:'Beneficio revisado',kind:'festival_benefit',days:[today],startTime:'00:00',endTime:'23:59',benefitPerGuest:2,productIds:[temaki.id]}});assert.equal(edited.response.status,200);
+  const today=new Date().getDay(),startsOn=new Date().toISOString().slice(0,10);const promo=await request('/api/restaurants/koi-sushi/staff/promotions',{method:'POST',cookie:managerCookie,body:{name:'Benefício de teste',kind:'festival_benefit',days:[today],startTime:'00:00',endTime:'23:59',startsOn,benefitPerGuest:2,productIds:[temaki.id]}});assert.equal(promo.response.status,201);
+  const edited=await request(`/api/restaurants/koi-sushi/staff/promotions/${promo.data.id}`,{method:'PATCH',cookie:managerCookie,body:{name:'Beneficio revisado',kind:'festival_benefit',days:[today],startTime:'00:00',endTime:'23:59',startsOn,benefitPerGuest:2,productIds:[temaki.id]}});assert.equal(edited.response.status,200);
   const estimate=await request(`${guestPath}/estimate`,{method:'POST',body:{items:[{productId:festival.id,quantity:2},{productId:temaki.id,quantity:5,options:[{group:'Arroz',value:'Sem arroz'}]}]}});assert.equal(estimate.response.status,200);assert.equal(estimate.data.festivalGuests,2);assert.equal(estimate.data.items.find(i=>i.productId===temaki.id).freeQuantity,4);assert.equal(estimate.data.items.find(i=>i.productId===temaki.id).lineTotalCents,3290);assert.equal((await request(guestPath)).data.orders.length,0);
   const placed=await request(`${guestPath}/orders`,{method:'POST',body:{items:[{productId:festival.id,quantity:2},{productId:temaki.id,quantity:5,options:[{group:'Arroz',value:'Sem arroz'}],note:'Pouco arroz'}]}});assert.equal(placed.response.status,201);
   const order=placed.data.orders[0];assert.equal(order.status,'new');const item=order.items.find(i=>i.name==='Temaki salmão');assert.equal(item.promoFreeQuantity,4);assert.equal(item.quantity,5);
@@ -123,9 +142,31 @@ test('garçom lança pedido na comanda e gerente administra equipe e marca',asyn
 
 test('promocao de preco mostra o novo valor ao cliente',async()=>{
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),product=state.data.products.find(p=>p.name==='Hot roll');
-  const today=new Date().getDay();
-  const result=await request('/api/restaurants/koi-sushi/staff/promotions',{method:'POST',cookie:managerCookie,body:{name:'Preco de hoje',kind:'discount',days:[today],startTime:'00:00',endTime:'23:59',discountPriceCents:1990,productIds:[product.id]}});assert.equal(result.response.status,201);
+  const today=new Date().getDay(),startsOn=new Date().toISOString().slice(0,10);
+  const missingDate=await request('/api/restaurants/koi-sushi/staff/promotions',{method:'POST',cookie:managerCookie,body:{name:'Sem data',kind:'discount',days:[today],startTime:'00:00',endTime:'23:59',discountPriceCents:1990,productIds:[product.id]}});assert.equal(missingDate.response.status,400);
+  const result=await request('/api/restaurants/koi-sushi/staff/promotions',{method:'POST',cookie:managerCookie,body:{name:'Preco de hoje',kind:'discount',days:[today],startTime:'00:00',endTime:'23:59',startsOn,discountPriceCents:1990,productIds:[product.id]}});assert.equal(result.response.status,201);
   const customer=await request('/api/public/koi-sushi/tab/KOI-101'),promo=customer.data.promotions.find(p=>p.id===result.data.id);assert.equal(promo.prices[product.id],1990);
+  const futureDate=new Date(Date.now()+86_400_000).toISOString().slice(0,10),future=await request('/api/restaurants/koi-sushi/staff/promotions',{method:'POST',cookie:managerCookie,body:{name:'Preco futuro',kind:'discount',days:[],startTime:'00:00',endTime:'23:59',startsOn:futureDate,discountPriceCents:1800,productIds:[product.id]}});assert.equal(future.response.status,201);
+  const futureMenu=await request('/api/public/koi-sushi/tab/KOI-101');assert.equal(futureMenu.data.promotions.some(p=>p.id===future.data.id),false);
+});
+
+test('promocao vigente atualiza pedidos de comandas abertas e preserva as encerradas',async()=>{
+  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),activeBenefits=state.data.promotions.filter(p=>p.kind==='festival_benefit'&&p.active);
+  assert.ok(activeBenefits.length);for(const promo of activeBenefits)await request(`/api/restaurants/koi-sushi/staff/promotions/${promo.id}/toggle`,{method:'PATCH',cookie:managerCookie});
+  const temaki=state.data.products.find(p=>p.name==='Temaki salmão'),festival=state.data.products.find(p=>p.name==='Festival adulto');
+  const openTab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:5,label:'Desconto retroativo aberto'}});
+  const oldOrder=await request(`/api/public/koi-sushi/tab/${openTab.data.code}/orders`,{method:'POST',body:{items:[{productId:festival.id,quantity:1},{productId:temaki.id,quantity:3}]}});assert.equal(oldOrder.response.status,201);
+  const closedTab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:6,label:'Desconto retroativo fechado'}});
+  const closedOrder=await request(`/api/public/koi-sushi/tab/${closedTab.data.code}/orders`,{method:'POST',body:{items:[{productId:festival.id,quantity:1},{productId:temaki.id,quantity:3}]}});assert.equal(closedOrder.response.status,201);
+  await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:closedTab.data.id,status:'closed'}});
+  const startsOn=new Date().toISOString().slice(0,10),created=await request('/api/restaurants/koi-sushi/staff/promotions',{method:'POST',cookie:managerCookie,body:{name:'Festival retroativo',kind:'festival_benefit',days:[],startTime:'00:00',endTime:'23:59',startsOn,benefitPerGuest:2,productIds:[temaki.id]}});
+  assert.equal(created.response.status,201);assert.equal(created.data.recalculatedItems,1,JSON.stringify(created.data));
+  const guest=await request(`/api/public/koi-sushi/tab/${openTab.data.code}`),guestItem=guest.data.orders[0].items.find(i=>i.productId===temaki.id);
+  assert.equal(guestItem.promoFreeQuantity,2);assert.equal(guestItem.promotionName,'Festival retroativo');
+  const closedState=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),closedItem=closedState.data.orders.find(o=>o.id===closedOrder.data.orderId).items.find(i=>i.productId===temaki.id);
+  assert.equal(closedItem.promoFreeQuantity,0);assert.equal(closedItem.promotionName,'');
+  const inspect=new DatabaseSync(join(temp,'test.sqlite'),{readOnly:true});
+  try{const audit=inspect.prepare("SELECT COUNT(*) AS count FROM order_history WHERE order_id=? AND action='promotion_applied'").get(oldOrder.data.orderId);assert.equal(audit.count,1);}finally{inspect.close();}
 });
 
 test('painel autenticado recebe chamados e atualizacoes em tempo real por SSE',async()=>{

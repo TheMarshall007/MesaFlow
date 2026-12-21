@@ -31,9 +31,9 @@ async function uploadedProductImage(req) {
       stream.on('limit', () => { tooLarge = true; });
       stream.on('data', chunk => chunks.push(chunk));
     });
-    parser.on('error', () => reject(Object.assign(new Error('Upload invÃ¡lido'), {status:400})));
+    parser.on('error', () => reject(Object.assign(new Error('Upload inválido'), {status:400})));
     parser.on('close', async () => {
-      if (tooLarge) return reject(Object.assign(new Error('A imagem deve ter no mÃ¡ximo 8 MB'), {status:413}));
+      if (tooLarge) return reject(Object.assign(new Error('A imagem deve ter no máximo 8 MB'), {status:413}));
       if (!found || !chunks.length) return reject(Object.assign(new Error('Selecione uma imagem'), {status:400}));
       try {
         const input = Buffer.concat(chunks);
@@ -41,7 +41,7 @@ async function uploadedProductImage(req) {
         if (!['jpeg','png','webp'].includes(metadata.format)) throw new Error('Formato');
         const output = await sharp(input, { limitInputPixels: 20_000_000 }).rotate().resize(1200, 900, {fit:'cover',position:'attention'}).webp({quality:84,effort:4}).toBuffer();
         resolveImage(output);
-      } catch { reject(Object.assign(new Error('Imagem invÃ¡lida. Use JPEG, PNG ou WebP'), {status:400})); }
+      } catch { reject(Object.assign(new Error('Imagem inválida. Use JPEG, PNG ou WebP'), {status:400})); }
     });
     req.pipe(parser);
   });
@@ -59,17 +59,64 @@ const activePromotions = (rid,now=new Date()) => {
   const day=now.getDay(),clock=now.toTimeString().slice(0,5),date=now.toISOString().slice(0,10);
   return db.prepare(`SELECT p.*,GROUP_CONCAT(pp.product_id) AS product_ids FROM promotions p
     LEFT JOIN promotion_products pp ON pp.promotion_id=p.id WHERE p.restaurant_id=? AND p.active=1
-    AND (p.starts_on IS NULL OR p.starts_on<=?) AND (p.ends_on IS NULL OR p.ends_on>=?)
-    AND p.start_time<=? AND p.end_time>=? GROUP BY p.id`).all(rid,date,date,clock,clock)
+    AND p.starts_on<=? AND (p.ends_on IS NULL OR p.ends_on>=?)
+    AND p.start_time<=? AND p.end_time>=? GROUP BY p.id ORDER BY CASE p.kind WHEN 'festival_benefit' THEN 0 ELSE 1 END,p.id`).all(rid,date,date,clock,clock)
     .map(p=>({...p,days:JSON.parse(p.days_json),productIds:p.product_ids?p.product_ids.split(',').map(Number):[],
       prices:Object.fromEntries(db.prepare('SELECT product_id,discount_price_cents FROM promotion_products WHERE promotion_id=?').all(p.id).map(row=>[row.product_id,row.discount_price_cents]))}))
     .filter(p=>!p.days.length||p.days.includes(day));
 };
+const validDate=value=>{
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const date=new Date(`${value}T00:00:00.000Z`);return !Number.isNaN(date.valueOf())&&date.toISOString().slice(0,10)===value;
+};
+function promotionDateError(input) {
+  const start=String(input.startsOn??''),end=String(input.endsOn??'');
+  if(!validDate(start))return 'Informe uma data de início válida';
+  if(end&&(!validDate(end)||end<start))return 'A data final deve ser válida e igual ou posterior ao início';
+  return null;
+}
+function applyActivePromotionsToOpenTabs(restaurantId,actorId=null,forcePromotionId=null) {
+  const promotions=activePromotions(restaurantId);if(!promotions.length)return 0;
+  const tabs=db.prepare("SELECT id,festival_guests FROM tabs WHERE restaurant_id=? AND status='open'").all(restaurantId);
+  const changedByOrder=new Map();let changedCount=0;
+  for(const promo of promotions) {
+    const productIds=promo.productIds;if(!productIds.length)continue;
+    const marks=productIds.map(()=>'?').join(',');
+    for(const tab of tabs) {
+      let remaining=promo.kind==='festival_benefit'?Number(tab.festival_guests)*Number(promo.benefit_per_guest):Infinity;
+      if(promo.kind==='festival_benefit'&&remaining<=0)continue;
+      const items=db.prepare(`SELECT i.*,o.id AS parent_order_id,o.created_at FROM order_items i JOIN orders o ON o.id=i.order_id
+        WHERE i.restaurant_id=? AND o.tab_id=? AND o.status!='cancelled' AND i.product_id IN (${marks}) ORDER BY o.created_at,o.id,i.id`).all(restaurantId,tab.id,...productIds);
+      for(const item of items) {
+        if(item.promotion_id&&item.promotion_id!==promo.id)continue;
+        if(item.promotion_id===promo.id&&forcePromotionId!==promo.id&&
+          (promo.kind==='discount'||Number(item.promo_free_quantity)>0)) {
+          if(promo.kind==='festival_benefit')remaining=Math.max(0,remaining-Number(item.promo_free_quantity));
+          continue;
+        }
+        let unitPrice=Number(item.unit_price_cents),freeQuantity=Number(item.promo_free_quantity);
+        if(promo.kind==='festival_benefit') {freeQuantity=Math.min(Number(item.quantity),remaining);remaining-=freeQuantity;if(!freeQuantity&&item.promotion_id!==promo.id)continue;}
+        else if(promo.prices[item.product_id]!=null)unitPrice=Number(promo.prices[item.product_id]);
+        else continue;
+        if(item.promotion_id===promo.id&&unitPrice===Number(item.unit_price_cents)&&freeQuantity===Number(item.promo_free_quantity)&&item.promotion_name===promo.name)continue;
+        db.prepare('UPDATE order_items SET unit_price_cents=?,promo_free_quantity=?,promotion_id=?,promotion_name=? WHERE id=?')
+          .run(unitPrice,freeQuantity,promo.id,promo.name,item.id);
+        changedCount++;const entries=changedByOrder.get(item.parent_order_id)??[];
+        entries.push({itemId:item.id,product:item.product_name,freeQuantity,unitPriceCents:unitPrice,promotionId:promo.id,promotionName:promo.name});changedByOrder.set(item.parent_order_id,entries);
+      }
+    }
+  }
+  if(changedCount) {
+    const history=db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)');
+    for(const [orderId,items] of changedByOrder)history.run(restaurantId,orderId,actorId,'promotion_applied',JSON.stringify({items}));
+  }
+  return changedCount;
+}
 function customerView(restaurant,tab) {
   const categories=db.prepare('SELECT * FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurant.id);
   const products=db.prepare('SELECT * FROM products WHERE restaurant_id=? AND available=1 ORDER BY category_id,id').all(restaurant.id).map(p=>({...p,options:JSON.parse(p.options_json),imageUrl:p.image_path.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${p.id}/image`:p.image_path}));
   const orders=db.prepare(`SELECT o.*,json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,
-    'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity)) AS items
+    'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity,'promotionName',i.promotion_name)) AS items
     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY o.id ORDER BY o.created_at`).all(tab.id)
     .map(o=>({...o,items:JSON.parse(o.items)}));
   const promo=activePromotions(restaurant.id);
@@ -93,9 +140,9 @@ function prepareOrder({restaurantId,tabId,items}) {
   const incomingFestivalGuests=items.reduce((count,item)=>count+(byId.get(Number(item.productId))?.kind==='festival'?Number(item.quantity)||0:0),0);
   const eligibleGuests=tab.festival_guests+incomingFestivalGuests;
   const entitlements=promos.filter(p=>p.kind==='festival_benefit'&&eligibleGuests>0);
-  const priorByProduct=new Map(db.prepare(`SELECT i.product_id,SUM(i.promo_free_quantity) AS n FROM order_items i JOIN orders o ON o.id=i.order_id
-    WHERE i.restaurant_id=? AND o.tab_id=? AND o.status!='cancelled' GROUP BY i.product_id`).all(restaurantId,tabId).map(row=>[row.product_id,Number(row.n)]));
-  const usedByPromotion=new Map(entitlements.map(p=>[p.id,p.product_ids.split(',').map(Number).reduce((sum,id)=>sum+(priorByProduct.get(id)||0),0)]));
+  const priorByPromotion=new Map(db.prepare(`SELECT i.promotion_id,SUM(i.promo_free_quantity) AS n FROM order_items i JOIN orders o ON o.id=i.order_id
+    WHERE i.restaurant_id=? AND o.tab_id=? AND o.status!='cancelled' GROUP BY i.promotion_id`).all(restaurantId,tabId).map(row=>[row.promotion_id,Number(row.n)]));
+  const usedByPromotion=new Map(entitlements.map(p=>[p.id,priorByPromotion.get(p.id)||0]));
   let festivalCount=0;
   const prepared=items.map(raw=>{
     const p=byId.get(Number(raw.productId)); if(!p) throw Object.assign(new Error('Produto indisponível'),{status:400});
@@ -112,9 +159,10 @@ function prepareOrder({restaurantId,tabId,items}) {
       free=Math.max(0,Math.min(quantity,limit-used)); usedByPromotion.set(benefit.id,used+free);
       if(free<quantity&&!p.sells_extra) throw Object.assign(new Error(`${p.name}: benefício esgotado e a casa não vende unidades extras`),{status:400});
     }
-    const discount=promos.find(x=>x.kind==='discount'&&x.product_ids?.split(',').map(Number).includes(p.id));
-    if(discount) { const row=db.prepare('SELECT discount_price_cents FROM promotion_products WHERE promotion_id=? AND product_id=?').get(discount.id,p.id); if(row?.discount_price_cents!=null) unitPrice=Number(row.discount_price_cents); }
-    return {product:p,quantity,selected,note,unitPrice,free};
+    const discount=promos.find(x=>x.kind==='discount'&&x.product_ids?.split(',').map(Number).includes(p.id));let appliedDiscount=null;
+    if(discount) { const row=db.prepare('SELECT discount_price_cents FROM promotion_products WHERE promotion_id=? AND product_id=?').get(discount.id,p.id); if(row?.discount_price_cents!=null){unitPrice=Number(row.discount_price_cents);appliedDiscount=discount;} }
+    const promotion=free>0?benefit:appliedDiscount;
+    return {product:p,quantity,selected,note,unitPrice,free,promotionId:promotion?.id??null,promotionName:promotion?.name??''};
   });
   const totalCents=prepared.reduce((sum,item)=>sum+(item.quantity-item.free)*item.unitPrice,0);
   return {tab,prepared,festivalCount,totalCents};
@@ -123,12 +171,12 @@ function addOrder({restaurantId,tabId,items,source,actorId=null}) {
   const {prepared,festivalCount}=prepareOrder({restaurantId,tabId,items});
   const insertOrder=db.prepare('INSERT INTO orders(restaurant_id,tab_id,source) VALUES (?,?,?)');
   const orderId=Number(insertOrder.run(restaurantId,tabId,source).lastInsertRowid);
-  const insertItem=db.prepare(`INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents,promo_free_quantity)
-    VALUES (?,?,?,?,?,?,?,?,?)`);
-  for(const item of prepared) insertItem.run(restaurantId,orderId,item.product.id,item.product.name,item.quantity,JSON.stringify(item.selected),item.note,item.unitPrice,item.free);
+  const insertItem=db.prepare(`INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents,promo_free_quantity,promotion_id,promotion_name)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+  for(const item of prepared) insertItem.run(restaurantId,orderId,item.product.id,item.product.name,item.quantity,JSON.stringify(item.selected),item.note,item.unitPrice,item.free,item.promotionId,item.promotionName);
   if(festivalCount) db.prepare('UPDATE tabs SET festival_guests=festival_guests+? WHERE id=?').run(festivalCount,tabId);
   db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)')
-    .run(restaurantId,orderId,actorId,'created',JSON.stringify({source,items:prepared.map(i=>({name:i.product.name,quantity:i.quantity,free:i.free}))}));
+    .run(restaurantId,orderId,actorId,'created',JSON.stringify({source,items:prepared.map(i=>({name:i.product.name,quantity:i.quantity,free:i.free,promotionName:i.promotionName}))}));
   return orderId;
 }
 function requireStaff(req,res,restaurant,roles=[]) {
@@ -168,22 +216,23 @@ const server=createServer(async(req,res)=>{
     if(imageMatch&&req.method==='GET') {
       const restaurant=restaurantBySlug(imageMatch[1]);
       const product=restaurant&&db.prepare('SELECT image_path FROM products WHERE id=? AND restaurant_id=?').get(Number(imageMatch[2]),restaurant.id);
-      if(!product?.image_path.startsWith('uploads/')) return fail(res,404,'Imagem nÃ£o encontrada');
+      if(!product?.image_path.startsWith('uploads/')) return fail(res,404,'Imagem não encontrada');
       const file=resolve(dataRoot,product.image_path);
-      if(!file.startsWith(uploadRoot+sep)) return fail(res,404,'Imagem nÃ£o encontrada');
+      if(!file.startsWith(uploadRoot+sep)) return fail(res,404,'Imagem não encontrada');
       try { const data=await readFile(file);res.writeHead(200,{'content-type':'image/webp','cache-control':'public, max-age=3600','x-content-type-options':'nosniff'});return res.end(data); }
-      catch { return fail(res,404,'Imagem nÃ£o encontrada'); }
+      catch { return fail(res,404,'Imagem não encontrada'); }
     }
     if(path.startsWith('/api/')) {
       let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival|estimate))?$/);
       if(m) {
         const found=lookupTab(m[1],m[2]); if(!found) return fail(res,404,'QR ou comanda não encontrados');
         const {restaurant,tab}=found;
+        applyActivePromotionsToOpenTabs(restaurant.id);
         if(req.method==='GET'&&!m[3]) return send(res,200,customerView(restaurant,tab));
         if(req.method==='POST'&&m[3]==='estimate') {
           const input=await body(req),preview=prepareOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items});
           return send(res,200,{totalCents:preview.totalCents,festivalGuests:preview.tab.festival_guests+preview.festivalCount,
-            items:preview.prepared.map(item=>({productId:item.product.id,quantity:item.quantity,freeQuantity:item.free,unitPriceCents:item.unitPrice,lineTotalCents:(item.quantity-item.free)*item.unitPrice}))});
+            items:preview.prepared.map(item=>({productId:item.product.id,quantity:item.quantity,freeQuantity:item.free,unitPriceCents:item.unitPrice,promotionName:item.promotionName,lineTotalCents:(item.quantity-item.free)*item.unitPrice}))});
         }
         if(req.method==='POST'&&m[3]==='orders') {
           const input=await body(req),id=addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'guest'});
@@ -231,6 +280,7 @@ const server=createServer(async(req,res)=>{
             res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'});return res.end(svg);
           }
           if(req.method==='GET'&&sub==='/state') {
+            applyActivePromotionsToOpenTabs(restaurant.id);
             const state=safeRestaurantState(restaurant.id),currentUser={id:user.id,name:user.display_name,role:user.role};
             if(user.role==='manager')return send(res,200,{...state,currentUser});
             if(user.role==='server')return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs:state.tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders:state.orders,calls:state.calls,currentUser});
@@ -246,7 +296,7 @@ const server=createServer(async(req,res)=>{
           }
           if(req.method==='POST'&&sub==='/orders') {
             if(user.role==='kitchen') return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE restaurant_id=? AND id=?').get(restaurant.id,Number(input.tabId));
-            if(!tab) return fail(res,404,'Comanda não encontrada'); return send(res,201,{orderId:addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'server',actorId:user.id})});
+            if(!tab) return fail(res,404,'Comanda não encontrada');applyActivePromotionsToOpenTabs(restaurant.id,user.id);return send(res,201,{orderId:addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'server',actorId:user.id})});
           }
           if(req.method==='PATCH'&&(m= sub.match(/^\/orders\/(\d+)$/))) {
             const input=await body(req),orderId=Number(m[1]);
@@ -289,7 +339,7 @@ const server=createServer(async(req,res)=>{
           if(req.method==='PATCH'&&sub==='/tab') {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=?').get(Number(input.id),restaurant.id);
             if(!tab)return fail(res,404,'Comanda não encontrada'); if(input.status==='closed') db.prepare("UPDATE tabs SET status='closed',closed_at=CURRENT_TIMESTAMP WHERE id=?").run(tab.id);
-            if(input.status==='open') db.prepare("UPDATE tabs SET status='open',closed_at=NULL WHERE id=?").run(tab.id); return send(res,200,{ok:true});
+            if(input.status==='open') {db.prepare("UPDATE tabs SET status='open',closed_at=NULL WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/products') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);
@@ -302,7 +352,7 @@ const server=createServer(async(req,res)=>{
           if(req.method==='POST'&&(m=sub.match(/^\/products\/(\d+)\/image$/))) {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');
             const productId=Number(m[1]),product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);
-            if(!product)return fail(res,404,'Produto nÃ£o encontrado');
+            if(!product)return fail(res,404,'Produto não encontrado');
             const image=await uploadedProductImage(req),relative=`uploads/${restaurant.id}/products/${productId}.webp`,file=resolve(uploadRoot,String(restaurant.id),'products',`${productId}.webp`);
             await mkdir(dirname(file),{recursive:true});await writeFile(file,image);
             db.prepare('UPDATE products SET image_path=? WHERE id=? AND restaurant_id=?').run(relative,productId,restaurant.id);
@@ -311,28 +361,34 @@ const server=createServer(async(req,res)=>{
           if(req.method==='POST'&&sub==='/promotions') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
             if(!name||!['discount','festival_benefit'].includes(input.kind)||!products.length)return fail(res,400,'Nome, tipo e produtos são obrigatórios');
+            const dateError=promotionDateError(input);if(dateError)return fail(res,400,dateError);
             const benefit=Number(input.benefitPerGuest??0);if(input.kind==='festival_benefit'&&(!Number.isInteger(benefit)||benefit<1||benefit>50))return fail(res,400,'Quantidade por participante inválida');
             if(products.some(productId=>!db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id)))return fail(res,400,'Produto inválido');
             const result=db.prepare(`INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time,starts_on,ends_on,benefit_per_guest,active)
-              VALUES (?,?,?,?,?,?,?,?,?,?)`).run(restaurant.id,name,input.kind,JSON.stringify(Array.isArray(input.days)?input.days:[]),input.startTime??'00:00',input.endTime??'23:59',input.startsOn||null,input.endsOn||null,benefit,input.active===false?0:1);
+              VALUES (?,?,?,?,?,?,?,?,?,?)`).run(restaurant.id,name,input.kind,JSON.stringify(Array.isArray(input.days)?input.days:[]),input.startTime??'00:00',input.endTime??'23:59',input.startsOn,input.endsOn||null,benefit,input.active===false?0:1);
             const add=db.prepare('INSERT INTO promotion_products(promotion_id,product_id,discount_price_cents) VALUES (?,?,?)');for(const id of products) {
               const p=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(id,restaurant.id);if(!p)throw Object.assign(new Error('Produto inválido'),{status:400});add.run(Number(result.lastInsertRowid),id,input.discountPriceCents==null?null:Number(input.discountPriceCents)); }
-            return send(res,201,{id:Number(result.lastInsertRowid)});
+            const recalculatedItems=applyActivePromotionsToOpenTabs(restaurant.id,user.id,Number(result.lastInsertRowid));
+            return send(res,201,{id:Number(result.lastInsertRowid),recalculatedItems});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/promotions\/(\d+)\/toggle$/))) {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const result=db.prepare('UPDATE promotions SET active=1-active WHERE id=? AND restaurant_id=?').run(Number(m[1]),restaurant.id);if(!result.changes)return fail(res,404,'Promoção não encontrada');return send(res,200,{ok:true});
+            if(user.role!=='manager')return fail(res,403,'Somente gerente');const id=Number(m[1]),result=db.prepare('UPDATE promotions SET active=1-active WHERE id=? AND restaurant_id=?').run(id,restaurant.id);if(!result.changes)return fail(res,404,'Promoção não encontrada');
+            const isActive=Boolean(db.prepare('SELECT active FROM promotions WHERE id=?').get(id)?.active),recalculatedItems=isActive?applyActivePromotionsToOpenTabs(restaurant.id,user.id,id):0;
+            return send(res,200,{ok:true,recalculatedItems});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/promotions\/(\d+)$/))) {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),id=Number(m[1]),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
             const existing=db.prepare('SELECT id FROM promotions WHERE id=? AND restaurant_id=?').get(id,restaurant.id);if(!existing)return fail(res,404,'Promoção não encontrada');
             const name=String(input.name??'').trim();if(!name||!['discount','festival_benefit'].includes(input.kind)||!products.length)return fail(res,400,'Nome, tipo e produtos são obrigatórios');
+            const dateError=promotionDateError(input);if(dateError)return fail(res,400,dateError);
             const benefit=Number(input.benefitPerGuest??0);if(input.kind==='festival_benefit'&&(!Number.isInteger(benefit)||benefit<1||benefit>50))return fail(res,400,'Quantidade por participante inválida');
             if(products.some(productId=>!db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id)))return fail(res,400,'Produto inválido');
             db.prepare(`UPDATE promotions SET name=?,kind=?,days_json=?,start_time=?,end_time=?,starts_on=?,ends_on=?,benefit_per_guest=?,active=?
               WHERE id=? AND restaurant_id=?`).run(name,input.kind,JSON.stringify(Array.isArray(input.days)?input.days:[]),input.startTime??'00:00',input.endTime??'23:59',input.startsOn||null,input.endsOn||null,benefit,input.active===false?0:1,id,restaurant.id);
             db.prepare('DELETE FROM promotion_products WHERE promotion_id=?').run(id);const add=db.prepare('INSERT INTO promotion_products(promotion_id,product_id,discount_price_cents) VALUES (?,?,?)');
             for(const productId of products){const product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);if(!product)return fail(res,400,'Produto inválido');add.run(id,productId,input.discountPriceCents==null?null:Number(input.discountPriceCents));}
-            return send(res,200,{ok:true});
+            const recalculatedItems=applyActivePromotionsToOpenTabs(restaurant.id,user.id,id);
+            return send(res,200,{ok:true,recalculatedItems});
           }
           if(req.method==='PATCH'&&sub==='/brand') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),color=String(input.primaryColor??'#c59b55');
