@@ -267,7 +267,7 @@ test('historico gerencial preserva comandas separadas, horarios e consulta por m
 
 test('compositor do garcom usa controles de unidade e revisao com estimativa antes do envio',async()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/data-add-config/);assert.match(app,/data-cart-step="-1"/);assert.match(app,/data-cart-step="1"/);assert.match(app,/data-order-summary/);assert.match(app,/data-order-total/);assert.match(app,/data-send-order disabled/);assert.match(app,/\/estimate/);assert.match(css,/\.staff-order-stepper/);assert.match(css,/max-height:calc\(100dvh - 28px\)/);
+  assert.match(app,/data-add-config/);assert.match(app,/Adicionar ao pedido/);assert.match(app,/data-order-search=.*product\.name\+' '\+group\.name/);assert.match(app,/terms\.every\(term=>text\.includes\(term\)\)/);assert.match(app,/normalize\('NFD'\)/);assert.match(app,/data-cart-step="-1"/);assert.match(app,/data-cart-step="1"/);assert.match(app,/data-order-summary/);assert.match(app,/data-order-total/);assert.match(app,/data-send-order disabled/);assert.match(app,/\/estimate/);assert.match(css,/\.staff-order-stepper/);assert.match(css,/max-height:calc\(100dvh - 28px\)/);
 });
 
 test('pedido de garcom preserva o mesmo produto em configuracoes diferentes',async()=>{
