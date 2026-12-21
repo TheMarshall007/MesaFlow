@@ -229,5 +229,5 @@ test('cartao de chamado oferece lancamento e consulta da comanda vinculada',asyn
   const staff=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),call=staff.data.calls.find(item=>item.id===opened.data.id);
   assert.equal(call.tab_id,tab.data.id);assert.ok(staff.data.orders.some(item=>item.tab_code===tab.data.code&&item.items.some(line=>line.productId===product.id)));
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/data-call-order="\$\{c\.tab_id\}"/);assert.match(app,/data-call-tab="\$\{c\.id\}"/);assert.match(app,/function showCallTab\(/);assert.match(app,/showStaffOrder\(d,Number\(b\.dataset\.callOrder\)\)/);
+  assert.match(app,/c\.status==='claimed'&&tab\?\.status==='open'\?`<button class="button small" data-call-order=/);assert.match(app,/data-call-tab="\$\{c\.id\}"/);assert.match(app,/function showCallTab\(/);assert.match(app,/showStaffOrder\(d,Number\(b\.dataset\.callOrder\)\)/);
 });
