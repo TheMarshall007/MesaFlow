@@ -264,3 +264,8 @@ test('historico gerencial preserva comandas separadas, horarios e consulta por m
   await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:first.data.id,status:'open'}});updated=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.ok(updated.data.tabs.find(item=>item.id===first.data.id).closed_at);
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');assert.match(app,/data-tab-search/);assert.match(app,/data-tab-details/);assert.match(app,/function showCallTab\(data,tabId\)/);assert.match(app,/fmtDateTime\(tab\.opened_at\)/);assert.match(app,/Último encerramento/);
 });
+
+test('compositor do garcom usa controles de unidade e revisao com estimativa antes do envio',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/data-qty-step="-1"/);assert.match(app,/data-qty-step="1"/);assert.match(app,/data-order-summary/);assert.match(app,/data-order-total/);assert.match(app,/data-send-order disabled/);assert.match(app,/\/estimate/);assert.match(css,/\.staff-order-stepper/);assert.match(css,/max-height:calc\(100dvh - 28px\)/);
+});
