@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS dining_tables (
 CREATE TABLE IF NOT EXISTS tabs (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
   table_id INTEGER NOT NULL REFERENCES dining_tables(id), code TEXT NOT NULL UNIQUE,
+  customer_token TEXT UNIQUE,
   label TEXT NOT NULL DEFAULT '', festival_guests INTEGER NOT NULL DEFAULT 0,
   opened_by INTEGER REFERENCES users(id), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')),
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, closed_at TEXT
@@ -87,6 +88,11 @@ CREATE INDEX IF NOT EXISTS idx_orders_tab_created ON orders(tab_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_calls_status ON service_calls(restaurant_id,status,created_at);
 `);
 
+const tabColumns=db.prepare('PRAGMA table_info(tabs)').all();
+if(!tabColumns.some(column=>column.name==='customer_token'))db.exec('ALTER TABLE tabs ADD COLUMN customer_token TEXT');
+for(const tab of db.prepare("SELECT id FROM tabs WHERE customer_token IS NULL OR customer_token=''").all())db.prepare('UPDATE tabs SET customer_token=? WHERE id=?').run(randomBytes(32).toString('base64url'),tab.id);
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tabs_customer_token ON tabs(customer_token)');
+
 if (!db.prepare('PRAGMA table_info(products)').all().some(column => column.name === 'image_path')) {
   db.exec("ALTER TABLE products ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
 }
@@ -123,8 +129,8 @@ if (!hasRestaurant) {
   const promoId = Number(db.prepare(`INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time,starts_on,benefit_per_guest)
     VALUES (?,?,?,?,?,?,?,?)`).run(restaurantId, 'Festival: 2 temakis de salmão por pessoa', 'festival_benefit', '[]', '00:00','23:59',new Date().toISOString().slice(0,10),2).lastInsertRowid);
   db.prepare('INSERT INTO promotion_products(promotion_id,product_id) VALUES (?,?)').run(promoId, temakiId);
-  const addTab = db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?)');
-  addTab.run(restaurantId, 1, 'KOI-101', 'Mesa 1 · comanda principal', 0, 2);
+  const addTab = db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?,?)');
+  addTab.run(restaurantId, 1, 'KOI-101', randomBytes(32).toString('base64url'), 'Mesa 1 · comanda principal', 0, 2);
 }
 
 const demoPhotos = new Map([
@@ -162,7 +168,7 @@ export function seedDemoScenario(rid=koi?.id) {
   const server=db.prepare("SELECT id FROM users WHERE restaurant_id=? AND role='server' ORDER BY id LIMIT 1").get(rid)?.id;
   for(const [code,number,label,guests] of demoTables) {
     let tab=db.prepare('SELECT id FROM tabs WHERE restaurant_id=? AND code=?').get(rid,code);
-    if(!tab) {const table=db.prepare('SELECT id FROM dining_tables WHERE restaurant_id=? AND number=?').get(rid,number);if(table)tab={id:Number(db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?)').run(rid,table.id,code,label,guests,server).lastInsertRowid)};}
+    if(!tab) {const table=db.prepare('SELECT id FROM dining_tables WHERE restaurant_id=? AND number=?').get(rid,number);if(table)tab={id:Number(db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?,?)').run(rid,table.id,code,randomBytes(32).toString('base64url'),label,guests,server).lastInsertRowid)};}
     if(!tab||db.prepare('SELECT id FROM orders WHERE tab_id=?').get(tab.id))continue;
     const products=db.prepare('SELECT id,name,price_cents FROM products WHERE restaurant_id=? ORDER BY id').all(rid),pick=name=>products.find(p=>p.name.startsWith(name));
     const scenarios=code==='KOI-D01'?[['Uramaki',2,'new'],['Ch',2,'new']]:code==='KOI-D02'?[['Festival adulto',2,'preparing'],['Temaki',2,'preparing']]:[['Hot roll',1,'ready'],['Temaki',1,'ready']];

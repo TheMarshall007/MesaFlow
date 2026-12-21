@@ -125,10 +125,9 @@ function customerView(restaurant,tab) {
     tab:{id:tab.id,code:tab.code,label:tab.label,status:tab.status,tableNumber:tab.table_number,area:tab.area,festivalGuests:tab.festival_guests},
     categories,products,promotions:promo,orders};
 }
-function lookupTab(slug,code) {
+function lookupTab(slug,token) {
   const restaurant=restaurantBySlug(slug); if(!restaurant) return null;
-  const tab=db.prepare(`SELECT t.*,d.number AS table_number,d.area FROM tabs t JOIN dining_tables d ON d.id=t.table_id
-    WHERE t.restaurant_id=? AND t.code=?`).get(restaurant.id,code);
+  const tab=db.prepare(`SELECT t.*,d.number AS table_number,d.area FROM tabs t JOIN dining_tables d ON d.id=t.table_id WHERE t.restaurant_id=? AND t.customer_token=?`).get(restaurant.id,token);
   return tab?{restaurant,tab}:null;
 }
 function prepareOrder({restaurantId,tabId,items}) {
@@ -225,8 +224,7 @@ const server=createServer(async(req,res)=>{
     const url=new URL(req.url,`http://${req.headers.host??'localhost'}`),path=url.pathname;
     if(req.method==='GET'&&path==='/api/health') return send(res,200,{ok:true,product:'MesaFlow',version:'0.1.0'});
     if(req.method==='GET'&&path==='/'&&url.searchParams.get('restaurant')&&url.searchParams.get('tab')) {
-      const slug=encodeURIComponent(url.searchParams.get('restaurant')),code=encodeURIComponent(url.searchParams.get('tab'));
-      res.writeHead(302,{location:`/r/${slug}/mesa/${code}`,'cache-control':'no-store'});return res.end();
+      res.writeHead(302,{location:'/', 'cache-control':'no-store'});return res.end();
     }
     let imageMatch=path.match(/^\/api\/public\/([^/]+)\/products\/(\d+)\/image$/);
     if(imageMatch&&req.method==='GET') {
@@ -239,6 +237,12 @@ const server=createServer(async(req,res)=>{
       catch { return fail(res,404,'Imagem não encontrada'); }
     }
     if(path.startsWith('/api/')) {
+      const demoLinks=path.match(/^\/api\/public\/([^/]+)\/demo-links$/);
+      if(req.method==='GET'&&demoLinks) {
+        const restaurant=restaurantBySlug(demoLinks[1]);if(!restaurant||restaurant.slug!=='koi-sushi')return fail(res,404,'Demonstração não encontrada');
+        const links=db.prepare("SELECT code,customer_token FROM tabs WHERE restaurant_id=? AND (code LIKE 'KOI-D%' OR code='KOI-101')").all(restaurant.id);
+        return send(res,200,{tabs:Object.fromEntries(links.map(tab=>[tab.code,tab.customer_token]))});
+      }
       let publicEvents=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)\/events$/);
     if(req.method==='GET'&&publicEvents) {const found=lookupTab(publicEvents[1],publicEvents[2]);if(!found)return fail(res,404,'QR ou comanda não encontrados');return openCustomerCallStream(req,res,found.tab);}
     let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival|estimate))?$/);
@@ -293,9 +297,9 @@ const server=createServer(async(req,res)=>{
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
           if(req.method==='GET'&&(m=sub.match(/^\/tabs\/([^/]+)\/qr\.svg$/))) {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissao');
-            const tab=db.prepare('SELECT code FROM tabs WHERE restaurant_id=? AND code=?').get(restaurant.id,m[1]);if(!tab)return fail(res,404,'Comanda não encontrada');
+            const tab=db.prepare('SELECT customer_token FROM tabs WHERE restaurant_id=? AND code=?').get(restaurant.id,m[1]);if(!tab)return fail(res,404,'Comanda não encontrada');
             const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');
-            const svg=await QRCode.toString(`${base}/r/${encodeURIComponent(restaurant.slug)}/mesa/${encodeURIComponent(tab.code)}`,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
+            const svg=await QRCode.toString(`${base}/r/${encodeURIComponent(restaurant.slug)}/mesa/${encodeURIComponent(tab.customer_token)}`,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
             res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'});return res.end(svg);
           }
           if(req.method==='GET'&&sub==='/state') {
@@ -308,8 +312,8 @@ const server=createServer(async(req,res)=>{
           if(req.method==='POST'&&sub==='/tabs') {
             if(user.role==='kitchen') return fail(res,403,'Perfil sem permissão'); const input=await body(req),table=db.prepare('SELECT * FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.tableId),restaurant.id);
             if(!table) return fail(res,400,'Mesa inválida'); const code=`${restaurant.slug.slice(0,3).toUpperCase()}-${randomBytes(3).toString('hex').toUpperCase()}`;
-            const result=db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?)')
-              .run(restaurant.id,table.id,code,String(input.label??`Mesa ${table.number}`).slice(0,80),0,user.id);
+            const result=db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?,?)')
+              .run(restaurant.id,table.id,code,randomBytes(32).toString('base64url'),String(input.label??`Mesa ${table.number}`).slice(0,80),0,user.id);
             if(Number(input.festivalGuests)>0) db.prepare('UPDATE tabs SET festival_guests=? WHERE id=?').run(Math.min(20,Number(input.festivalGuests)),Number(result.lastInsertRowid));
             return send(res,201,{id:Number(result.lastInsertRowid),code});
           }
