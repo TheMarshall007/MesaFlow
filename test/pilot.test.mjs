@@ -65,6 +65,12 @@ test('texto do carrinho explica cortesias e conserva caracteres UTF-8',async()=>
   assert.doesNotMatch(source,/A A\?\?O|Observa\?\?|Sem op\?\?es|pedido \? cozinha|ser\? removido/);
 });
 
+test('tema usa contraste dourado e aplica a cor nos portais sem verde',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/function applyBrandTheme/);assert.match(app,/applyBrandTheme\(customer\.restaurant\)/);assert.match(app,/applyBrandTheme\(data\.restaurant\)/);assert.match(app,/A cor de destaque se aplica/);
+  assert.match(css,/button\.primary\{[^}]*color:#fff/);assert.match(css,/--gold-deep:/);assert.match(css,/color-mix\(in srgb,var\(--gold\)/);assert.doesNotMatch(css,/--green|var\(--green\)|#91c6a0/i);
+});
+
 test('staff state and actions follow role permissions',async()=>{
   const serverCookie=await login('garcom'),manager=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),server=await request('/api/restaurants/koi-sushi/staff/state',{cookie:serverCookie}),kitchen=await request('/api/restaurants/koi-sushi/staff/state',{cookie:kitchenCookie});
   assert.ok(manager.data.staff.length);assert.equal(server.data.staff,undefined);assert.ok(Array.isArray(server.data.calls));assert.ok(server.data.tables.length);assert.equal(kitchen.data.calls,undefined);assert.equal(kitchen.data.tables,undefined);assert.ok(kitchen.data.orders.length);
@@ -136,7 +142,7 @@ test('garçom lança pedido na comanda e gerente administra equipe e marca',asyn
   assert.equal(placed.response.status,201);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:kitchenCookie});assert.equal(state.data.orders.find(o=>o.id===placed.data.orderId).source,'server');
   const user=await request('/api/restaurants/koi-sushi/staff/users',{method:'POST',cookie:managerCookie,body:{username:'novo-garcom',displayName:'Novo garçom',role:'server',pin:'2468'}});assert.equal(user.response.status,201);
-  const brand=await request('/api/restaurants/koi-sushi/staff/brand',{method:'PATCH',cookie:managerCookie,body:{name:'Koi Sushi Centro',primaryColor:'#d4ae70',logoUrl:''}});assert.equal(brand.response.status,200);
+  const brand=await request('/api/restaurants/koi-sushi/staff/brand',{method:'PATCH',cookie:managerCookie,body:{name:'Koi Sushi Centro',primaryColor:'#d4ae70',logoUrl:''}});assert.equal(brand.response.status,200);const brandedState=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.equal(brandedState.data.restaurant.primary_color,'#d4ae70');
   const newLogin=await request('/api/restaurants/koi-sushi/login',{method:'POST',body:{username:'novo-garcom',pin:'2468'}});assert.equal(newLogin.response.status,200);
 });
 
