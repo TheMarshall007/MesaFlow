@@ -14,7 +14,8 @@ Protótipo web local para comandas e operação de restaurantes de sushi. O pilo
 ## Fluxos disponíveis
 
 - Cliente abre cardápio sem conta, pede itens com opções/observações, acompanha estados e total estimado, vê promoções e chama atendimento.
-- Garçom abre várias comandas por mesa, entrega o código de acesso da comanda quando necessário, lança pedido, corrige por cancelamento e fecha a comanda. QR fixo da mesa abre automaticamente a única comanda ativa; com várias, o cliente informa o código de oito caracteres. Festival é cobrado por pessoa.
+- Garçom abre várias comandas por mesa, entrega o código de acesso da comanda quando necessário, lança pedido, corrige por cancelamento e fecha a comanda. QR fixo da mesa abre automaticamente uma única comanda ativa; com várias, ou quando uma fechada foi reaberta, o cliente informa o código aleatório de oito caracteres. Festival é cobrado por pessoa.
+- No histórico, “Ver comanda” serve para consultar pedidos e horários sem reabrir. Reabrir fica reservado a correções excepcionais; isso invalida o acesso antigo e exige o novo código mostrado à equipe, para não conectar clientes que escaneiem o QR fixo por engano.
 - Gerente configura produtos, marca, mesas, equipe e promoções por horário, data e dias da semana. Promoções podem ser pausadas/reativadas.
 - Cardápio inicial traz fotos ilustrativas locais; o gerente pode substituir cada imagem por JPEG, PNG ou WebP (até 8 MB). O sistema converte uploads para WebP. Fontes e créditos das imagens estão em `public/images/products/PHOTO_CREDITS.md`.
 - Para adicionar outro restaurante no banco local, rode `node scripts/provision-restaurant.mjs` e siga as perguntas. O comando cria a gerência inicial, oito mesas e categorias; o PIN inicial é gerado uma vez e impresso no terminal.

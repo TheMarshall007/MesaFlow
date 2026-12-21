@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS dining_tables (
 CREATE TABLE IF NOT EXISTS tabs (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
   table_id INTEGER NOT NULL REFERENCES dining_tables(id), code TEXT NOT NULL UNIQUE,
-  customer_token TEXT UNIQUE, customer_access_code TEXT UNIQUE,
+  customer_token TEXT UNIQUE, customer_access_code TEXT UNIQUE, customer_code_required INTEGER NOT NULL DEFAULT 0,
   label TEXT NOT NULL DEFAULT '', festival_guests INTEGER NOT NULL DEFAULT 0,
   opened_by INTEGER REFERENCES users(id), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')),
   opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, closed_at TEXT
@@ -97,6 +97,7 @@ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tables_table_token ON dining_tabl
 const tabColumns=db.prepare('PRAGMA table_info(tabs)').all();
 if(!tabColumns.some(column=>column.name==='customer_token'))db.exec('ALTER TABLE tabs ADD COLUMN customer_token TEXT');
 if(!tabColumns.some(column=>column.name==='customer_access_code'))db.exec('ALTER TABLE tabs ADD COLUMN customer_access_code TEXT');
+if(!tabColumns.some(column=>column.name==='customer_code_required'))db.exec('ALTER TABLE tabs ADD COLUMN customer_code_required INTEGER NOT NULL DEFAULT 0');
 for(const tab of db.prepare("SELECT id FROM tabs WHERE customer_token IS NULL OR customer_token=''").all())db.prepare('UPDATE tabs SET customer_token=? WHERE id=?').run(randomBytes(32).toString('base64url'),tab.id);
 for(const tab of db.prepare("SELECT id FROM tabs WHERE customer_access_code IS NULL OR customer_access_code=''").all())db.prepare('UPDATE tabs SET customer_access_code=? WHERE id=?').run(makeCustomerAccessCode(),tab.id);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tabs_customer_token ON tabs(customer_token)');
