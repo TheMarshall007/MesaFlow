@@ -394,7 +394,12 @@ const server=createServer(async(req,res)=>{
           }
           if(req.method==='PATCH'&&sub==='/tab') {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=?').get(Number(input.id),restaurant.id);
-            if(!tab)return fail(res,404,'Comanda não encontrada'); if(input.status==='closed') db.prepare("UPDATE tabs SET status='closed',closed_at=CURRENT_TIMESTAMP WHERE id=?").run(tab.id);
+            if(!tab)return fail(res,404,'Comanda não encontrada'); if(input.status==='closed') {
+              const activeOrders=db.prepare("SELECT id,status FROM orders WHERE tab_id=? AND status IN ('new','preparing','ready')").all(tab.id);
+              db.prepare("UPDATE service_calls SET status='done',claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE tab_id=? AND status!='done'").run(user.id,tab.id);
+              db.prepare("UPDATE tabs SET status='closed',closed_at=CURRENT_TIMESTAMP WHERE id=?").run(tab.id);
+              return send(res,200,{ok:true,warning:activeOrders.length?'Há pedidos ainda ativos na cozinha; eles permanecem na fila para a gerência resolver.':'',activeOrders});
+            }
             if(input.status==='open') {if(tab.status==='closed')db.prepare("UPDATE tabs SET status='open',customer_token=?,customer_access_code=?,customer_code_required=0 WHERE id=?").run(randomBytes(32).toString('base64url'),makeCustomerAccessCode(),tab.id);else db.prepare("UPDATE tabs SET status='open' WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/products') {
