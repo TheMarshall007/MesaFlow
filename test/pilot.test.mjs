@@ -23,6 +23,7 @@ after(async()=>{if(processServer&&!processServer.killed){processServer.kill();aw
 
 test('cliente abre cardápio sem conta e gerente vê a operação autenticada',async()=>{
   const guest=await request('/api/public/koi-sushi/tab/KOI-101');assert.equal(guest.response.status,200);assert.equal(guest.data.restaurant.name,'Koi Sushi');assert.ok(guest.data.products.some(p=>p.kind==='festival'));
+  assert.equal(guest.data.tab.festivalGuests,0);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.equal(state.response.status,200);assert.equal(state.data.currentUser.role,'manager');
   const denied=await request('/api/restaurants/koi-sushi/staff/state');assert.equal(denied.response.status,401);
 });

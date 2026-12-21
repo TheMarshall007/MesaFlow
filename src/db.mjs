@@ -120,7 +120,7 @@ if (!hasRestaurant) {
     VALUES (?,?,?,?,?,?,?)`).run(restaurantId, 'Festival: 2 temakis de salmão por pessoa', 'festival_benefit', '[]', '00:00','23:59',2).lastInsertRowid);
   db.prepare('INSERT INTO promotion_products(promotion_id,product_id) VALUES (?,?)').run(promoId, temakiId);
   const addTab = db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?)');
-  addTab.run(restaurantId, 1, 'KOI-101', 'Mesa 1 · comanda principal', 2, 2);
+  addTab.run(restaurantId, 1, 'KOI-101', 'Mesa 1 · comanda principal', 0, 2);
 }
 
 const demoPhotos = new Map([
