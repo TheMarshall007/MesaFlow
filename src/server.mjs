@@ -120,7 +120,8 @@ function customerView(restaurant,tab) {
     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY o.id ORDER BY o.created_at`).all(tab.id)
     .map(o=>({...o,items:JSON.parse(o.items)}));
   const promo=activePromotions(restaurant.id);
-  return {restaurant:{slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color},
+  const call=db.prepare("SELECT id,status FROM service_calls WHERE tab_id=? AND status!='done' ORDER BY created_at DESC,id DESC LIMIT 1").get(tab.id)??null;
+  return {call,restaurant:{slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color},
     tab:{id:tab.id,code:tab.code,label:tab.label,status:tab.status,tableNumber:tab.table_number,area:tab.area,festivalGuests:tab.festival_guests},
     categories,products,promotions:promo,orders};
 }
@@ -182,12 +183,21 @@ function addOrder({restaurantId,tabId,items,source,actorId=null}) {
 function requireStaff(req,res,restaurant,roles=[]) {
   const user=auth(req,restaurant.id,roles); if(!user) { fail(res,401,'Sessão necessária'); return null; } return user;
 }
-const callStreams=new Map();
-function publishCallChange(restaurantId) {
+const callStreams=new Map(),customerCallStreams=new Map();
+function publishCallChange(restaurantId,tabId) {
   for(const stream of callStreams.get(restaurantId)??[]) {
     if(!auth(stream.req,restaurantId,['server','manager'])) { stream.res.end(); continue; }
     stream.res.write('event: calls_changed\ndata: {}\n\n');
   }
+  for(const stream of customerCallStreams.get(tabId)??[])stream.res.write('event: call_changed\ndata: {}\n\n');
+}
+function openCustomerCallStream(req,res,tab) {
+  res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
+  res.write('event: ready\ndata: {}\n\n');
+  const streams=customerCallStreams.get(tab.id)??new Set(),stream={res};streams.add(stream);customerCallStreams.set(tab.id,streams);
+  const heartbeat=setInterval(()=>res.write(': keep-alive\n\n'),25_000);heartbeat.unref();
+  res.on('close',()=>{clearInterval(heartbeat);streams.delete(stream);if(!streams.size)customerCallStreams.delete(tab.id);});
+  return true;
 }
 function openCallStream(req,res,restaurant) {
   const user=requireStaff(req,res,restaurant);
@@ -223,12 +233,15 @@ const server=createServer(async(req,res)=>{
       catch { return fail(res,404,'Imagem não encontrada'); }
     }
     if(path.startsWith('/api/')) {
-      let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival|estimate))?$/);
+      let publicEvents=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)\/events$/);
+    if(req.method==='GET'&&publicEvents) {const found=lookupTab(publicEvents[1],publicEvents[2]);if(!found)return fail(res,404,'QR ou comanda não encontrados');return openCustomerCallStream(req,res,found.tab);}
+    let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival|estimate))?$/);
       if(m) {
         const found=lookupTab(m[1],m[2]); if(!found) return fail(res,404,'QR ou comanda não encontrados');
         const {restaurant,tab}=found;
         applyActivePromotionsToOpenTabs(restaurant.id);
         if(req.method==='GET'&&!m[3]) return send(res,200,customerView(restaurant,tab));
+        if(req.method==='GET'&&m[3]==='calls')return send(res,200,{call:db.prepare("SELECT id,status FROM service_calls WHERE tab_id=? AND status!='done' ORDER BY created_at DESC,id DESC LIMIT 1").get(tab.id)??null});
         if(req.method==='POST'&&m[3]==='estimate') {
           const input=await body(req),preview=prepareOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items});
           return send(res,200,{totalCents:preview.totalCents,festivalGuests:preview.tab.festival_guests+preview.festivalCount,
@@ -240,11 +253,11 @@ const server=createServer(async(req,res)=>{
         }
         if(req.method==='POST'&&m[3]==='calls') {
           const open=db.prepare("SELECT id FROM service_calls WHERE tab_id=? AND status!='done'").get(tab.id);
-          if(open) return send(res,200,{id:open.id,alreadyOpen:true});
+          if(open) return send(res,200,{id:open.id,status:db.prepare('SELECT status FROM service_calls WHERE id=?').get(open.id).status,alreadyOpen:true});
           const assigned=db.prepare('SELECT u.id FROM tabs t JOIN users u ON u.id=t.opened_by WHERE t.id=? AND u.role=\'server\'').get(tab.id)?.id??null;
           const result=db.prepare('INSERT INTO service_calls(restaurant_id,tab_id,message,assigned_user_id) VALUES (?,?,?,?)')
             .run(restaurant.id,tab.id,String((await body(req)).message??'Preciso de atendimento').slice(0,180),assigned);
-          publishCallChange(restaurant.id);return send(res,201,{id:Number(result.lastInsertRowid)});
+          publishCallChange(restaurant.id,tab.id);return send(res,201,{id:Number(result.lastInsertRowid),status:'open'});
         }
         if(req.method==='POST'&&m[3]==='festival') {
           const input=await body(req),guests=Number(input.guests);
@@ -332,9 +345,9 @@ const server=createServer(async(req,res)=>{
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/calls\/(\d+)\/(claim|done)$/))) {
             if(user.role==='kitchen')return fail(res,403,'A cozinha nao gerencia chamados');
-            const callId=Number(m[1]),action=m[2],call=db.prepare('SELECT id FROM service_calls WHERE id=? AND restaurant_id=? AND status!=\'done\'').get(callId,restaurant.id);
+            const callId=Number(m[1]),action=m[2],call=db.prepare('SELECT id,tab_id FROM service_calls WHERE id=? AND restaurant_id=? AND status!=\'done\'').get(callId,restaurant.id);
             if(!call)return fail(res,404,'Chamada não encontrada'); db.prepare(`UPDATE service_calls SET status=?,claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-              .run(action==='done'?'done':'claimed',user.id,callId); publishCallChange(restaurant.id);return send(res,200,{ok:true});
+              .run(action==='done'?'done':'claimed',user.id,callId); publishCallChange(restaurant.id,call.tab_id);return send(res,200,{ok:true});
           }
           if(req.method==='PATCH'&&sub==='/tab') {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=?').get(Number(input.id),restaurant.id);

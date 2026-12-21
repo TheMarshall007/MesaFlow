@@ -193,6 +193,28 @@ test('painel autenticado recebe chamados e atualizacoes em tempo real por SSE',a
   }finally{await reader.cancel();}
 });
 
+test('cliente recebe estado do chamado e SSE ate a conclusao da equipe',async()=>{
+  const first=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:7,label:'Cliente com chamado'}}),second=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:8,label:'Outra mesa'}});
+  const firstPath=`/api/public/koi-sushi/tab/${first.data.code}`,secondPath=`/api/public/koi-sushi/tab/${second.data.code}`;
+  const initial=await request(`${firstPath}/calls`),other=await request(`${secondPath}/calls`);assert.equal(initial.data.call,null);assert.equal(other.data.call,null);
+  const stream=await fetch(`${base}${firstPath}/events`);assert.equal(stream.status,200);assert.match(stream.headers.get('content-type'),/text\/event-stream/);
+  const reader=stream.body.getReader(),decoder=new TextDecoder();let buffer='';
+  const readUntil=async expected=>{let timer;try{return await Promise.race([(async()=>{while(!buffer.includes(expected)){const item=await reader.read();if(item.done)throw new Error('Stream de cliente encerrado');buffer+=decoder.decode(item.value,{stream:true});}const result=buffer;buffer=buffer.slice(buffer.indexOf(expected)+expected.length);return result;})(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Evento de cliente ausente: ${expected}`)),1500);})]);}finally{clearTimeout(timer);}};
+  try{
+    await readUntil('event: ready');
+    const opened=await request(`${firstPath}/calls`,{method:'POST',body:JSON.stringify({message:'Atendimento, por favor'})});assert.equal(opened.response.status,201);await readUntil('event: call_changed');
+    assert.equal((await request(firstPath)).data.call.status,'open');assert.equal((await request(`${firstPath}/calls`)).data.call.status,'open');const duplicate=await request(`${firstPath}/calls`,{method:'POST',body:JSON.stringify({message:'Atendimento, por favor'})});assert.equal(duplicate.response.status,200);assert.equal(duplicate.data.id,opened.data.id);assert.equal((await request(`${secondPath}/calls`)).data.call,null);
+    const claimed=await request(`/api/restaurants/koi-sushi/staff/calls/${opened.data.id}/claim`,{method:'PATCH',cookie:managerCookie});assert.equal(claimed.response.status,200);await readUntil('event: call_changed');assert.equal((await request(`${firstPath}/calls`)).data.call.status,'claimed');
+    const done=await request(`/api/restaurants/koi-sushi/staff/calls/${opened.data.id}/done`,{method:'PATCH',cookie:managerCookie});assert.equal(done.response.status,200);await readUntil('event: call_changed');assert.equal((await request(`${firstPath}/calls`)).data.call,null);
+  }finally{await reader.cancel();}
+});
+
+test('botao do chamado anima estados ativo e enviado com suporte a movimento reduzido',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/syncCustomerCall/);assert.match(app,/call_changed/);assert.match(app,/Chamado enviado/);
+  assert.match(css,/@keyframes call-pulse/);assert.match(css,/prefers-reduced-motion:reduce/);
+});
+
 test('chamado aparece na fila e pode ser assumido pela equipe',async()=>{
   const opened=await request('/api/public/koi-sushi/tab/KOI-101/calls',{method:'POST',body:{message:'Tirar uma dúvida'}});assert.equal(opened.response.status,201);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.ok(state.data.calls.some(c=>c.id===opened.data.id));
