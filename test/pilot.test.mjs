@@ -231,3 +231,11 @@ test('cartao de chamado oferece lancamento e consulta da comanda vinculada',asyn
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(app,/c\.status==='claimed'&&tab\?\.status==='open'\?`<button class="button small" data-call-order=/);assert.match(app,/data-call-tab="\$\{c\.id\}"/);assert.match(app,/function showCallTab\(/);assert.match(app,/showStaffOrder\(d,Number\(b\.dataset\.callOrder\)\)/);
 });
+
+test('cozinha atualiza estados e lancamento por atendente usa categorias e busca',async()=>{
+  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),product=state.data.products.find(item=>item.kind==='menu'),tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:7,label:'Fluxo cozinha'}});
+  const placed=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:tab.data.id,items:[{productId:product.id,quantity:1}]}});assert.equal(placed.response.status,201);
+  for(const status of ['preparing','ready','served']){const update=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status}});assert.equal(update.response.status,200);}
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/function renderKitchen\(d\)[\s\S]*?bindStaff\(d\)/);assert.match(app,/data-order-search/);assert.match(app,/data-categories-toggle="open"/);assert.match(app,/data-categories-toggle="close"/);assert.match(app,/data-order-category/);assert.match(css,/\.staff-order-category/);assert.match(css,/\.call-button\.is-active\{box-shadow:/);
+});
