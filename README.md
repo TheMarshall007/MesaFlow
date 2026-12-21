@@ -1,19 +1,20 @@
 # MesaFlow
 
-Protótipo web local para comandas e operação de restaurantes de sushi. O piloto inclui pedidos à la carte e festival, QR por comanda, fila da cozinha, chamadas, marca, cardápio e promoções.
+Protótipo web local para comandas e operação de restaurantes de sushi. O piloto inclui pedidos à la carte e festival, QR fixo por mesa com acesso privado por comanda, fila da cozinha, chamadas, marca, cardápio e promoções.
 
 ## Requisitos e execução
 
 - Node.js 24 or newer (native `node:sqlite`). Install dependencies with `npm.cmd install`; `sharp` processes photo uploads and `busboy` parses multipart forms.
 - Na pasta `MesaFlow-App`, execute `npm.cmd start` no PowerShell ou `npm run start` em outro shell. Desenvolvimento com reinício automático: `npm.cmd run dev`.
-- Abra `http://127.0.0.1:4173`. Cliente de exemplo: `http://127.0.0.1:4173/?restaurant=koi-sushi&tab=KOI-101`.
+- Abra `http://127.0.0.1:4173`. Cliente de demonstração: escolha uma das opções na tela inicial ou escaneie o QR fixo de uma mesa no painel de equipe.
 - Perfis de demonstração: `gerente`, `garcom`, `cozinha`; PIN `1234`.
-- Configuração opcional: `PORT`, `HOST` e `MESAFLOW_DB`. Por padrão, o servidor liga apenas em `127.0.0.1` e grava o banco ignorado em `data/mesaflow.sqlite`.
+- Configuração opcional: `PORT`, `HOST`, `PUBLIC_BASE_URL` e `MESAFLOW_DB`. Por padrão, o servidor liga apenas em `127.0.0.1` e grava o banco ignorado em `data/mesaflow.sqlite`.
+- Teste do QR no celular via VS Code: inicie o servidor e, na aba **Ports**, encaminhe a porta `4173` e mude a visibilidade para **Public**. Copie o endereço encaminhado, pare o servidor, defina `$env:PUBLIC_BASE_URL='https://ENDERECO-ENCAMINHADO'` no PowerShell e inicie novamente com `npm.cmd start`. Abra o painel da equipe, escaneie o QR da mesa no celular e encerre o encaminhamento após testar; a URL pública dá acesso à demonstração a qualquer pessoa com o endereço.
 
 ## Fluxos disponíveis
 
 - Cliente abre cardápio sem conta, pede itens com opções/observações, acompanha estados e total estimado, vê promoções e chama atendimento.
-- Garçom abre várias comandas por mesa, copia o link do QR, lança pedido, corrige por cancelamento e fecha a comanda. Festival é cobrado por pessoa.
+- Garçom abre várias comandas por mesa, entrega o código de acesso da comanda quando necessário, lança pedido, corrige por cancelamento e fecha a comanda. QR fixo da mesa abre automaticamente a única comanda ativa; com várias, o cliente informa o código de oito caracteres. Festival é cobrado por pessoa.
 - Gerente configura produtos, marca, mesas, equipe e promoções por horário, data e dias da semana. Promoções podem ser pausadas/reativadas.
 - Cardápio inicial traz fotos ilustrativas locais; o gerente pode substituir cada imagem por JPEG, PNG ou WebP (até 8 MB). O sistema converte uploads para WebP. Fontes e créditos das imagens estão em `public/images/products/PHOTO_CREDITS.md`.
 - Para adicionar outro restaurante no banco local, rode `node scripts/provision-restaurant.mjs` e siga as perguntas. O comando cria a gerência inicial, oito mesas e categorias; o PIN inicial é gerado uma vez e impresso no terminal.

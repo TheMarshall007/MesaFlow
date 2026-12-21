@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import Busboy from 'busboy';
 import sharp from 'sharp';
-import { dataRoot, db, restaurantBySlug, safeRestaurantState, uploadRoot } from './db.mjs';
+import { dataRoot, db, makeCustomerAccessCode, restaurantBySlug, safeRestaurantState, uploadRoot } from './db.mjs';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT ?? 4173);
@@ -243,6 +243,24 @@ const server=createServer(async(req,res)=>{
         const links=db.prepare("SELECT code,customer_token FROM tabs WHERE restaurant_id=? AND (code LIKE 'KOI-D%' OR code='KOI-101')").all(restaurant.id);
         return send(res,200,{tabs:Object.fromEntries(links.map(tab=>[tab.code,tab.customer_token]))});
       }
+      const tableEntry=path.match(/^\/api\/public\/([^/]+)\/table\/([^/]+)(?:\/(resolve))?$/);
+      if(tableEntry) {
+        const restaurant=restaurantBySlug(tableEntry[1]);if(!restaurant)return fail(res,404,'Restaurante não encontrado');
+        const table=db.prepare('SELECT id,number,area FROM dining_tables WHERE restaurant_id=? AND table_token=? AND active=1').get(restaurant.id,tableEntry[2]);if(!table)return fail(res,404,'QR da mesa não encontrado');
+        const activeTabs=db.prepare("SELECT id,customer_token,customer_access_code FROM tabs WHERE restaurant_id=? AND table_id=? AND status='open' ORDER BY opened_at,id").all(restaurant.id,table.id);
+        const publicRestaurant={slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color};
+        if(req.method==='GET'&&!tableEntry[3]) {
+          if(!activeTabs.length)return send(res,200,{state:'empty',restaurant:publicRestaurant,table:{number:table.number,area:table.area}});
+          if(activeTabs.length===1)return send(res,200,{state:'ready',customerToken:activeTabs[0].customer_token});
+          return send(res,200,{state:'choose',restaurant:publicRestaurant,table:{number:table.number,area:table.area}});
+        }
+        if(req.method==='POST'&&tableEntry[3]==='resolve') {
+          const input=await body(req),code=String(input.code??'').trim().toUpperCase();
+          const match=activeTabs.find(tab=>tab.customer_access_code===code);if(!match)return fail(res,404,'Código da comanda inválido ou encerrado');
+          return send(res,200,{customerToken:match.customer_token});
+        }
+        return fail(res,405,'Método não permitido');
+      }
       let publicEvents=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)\/events$/);
     if(req.method==='GET'&&publicEvents) {const found=lookupTab(publicEvents[1],publicEvents[2]);if(!found)return fail(res,404,'QR ou comanda não encontrados');return openCustomerCallStream(req,res,found.tab);}
     let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival|estimate))?$/);
@@ -295,12 +313,13 @@ const server=createServer(async(req,res)=>{
         if(m[2]==='logout'&&req.method==='POST') { const token=cookie(req,'mesaflow_session'); if(token) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(decodeURIComponent(token)));res.writeHead(204,{'set-cookie':'mesaflow_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'});return res.end(); }
         if(m[2].startsWith('staff')) {
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
-          if(req.method==='GET'&&(m=sub.match(/^\/tabs\/([^/]+)\/qr\.svg$/))) {
-            if(user.role==='kitchen')return fail(res,403,'Perfil sem permissao');
-            const tab=db.prepare('SELECT customer_token FROM tabs WHERE restaurant_id=? AND code=?').get(restaurant.id,m[1]);if(!tab)return fail(res,404,'Comanda não encontrada');
+          if(req.method==='GET'&&(m=sub.match(/^\/tables\/(\d+)\/qr\.svg$/))) {
+            if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão');
+            const table=db.prepare('SELECT number,table_token FROM dining_tables WHERE restaurant_id=? AND id=? AND active=1').get(restaurant.id,Number(m[1]));if(!table)return fail(res,404,'Mesa não encontrada');
             const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');
-            const svg=await QRCode.toString(`${base}/r/${encodeURIComponent(restaurant.slug)}/mesa/${encodeURIComponent(tab.customer_token)}`,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
-            res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'});return res.end(svg);
+            const target=`${base}/r/${encodeURIComponent(restaurant.slug)}/mesa-fixa/${encodeURIComponent(table.table_token)}`;
+            const svg=await QRCode.toString(target,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
+            res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff','x-qr-target':target});return res.end(svg);
           }
           if(req.method==='GET'&&sub==='/state') {
             applyActivePromotionsToOpenTabs(restaurant.id);
@@ -312,8 +331,8 @@ const server=createServer(async(req,res)=>{
           if(req.method==='POST'&&sub==='/tabs') {
             if(user.role==='kitchen') return fail(res,403,'Perfil sem permissão'); const input=await body(req),table=db.prepare('SELECT * FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.tableId),restaurant.id);
             if(!table) return fail(res,400,'Mesa inválida'); const code=`${restaurant.slug.slice(0,3).toUpperCase()}-${randomBytes(3).toString('hex').toUpperCase()}`;
-            const result=db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?,?)')
-              .run(restaurant.id,table.id,code,randomBytes(32).toString('base64url'),String(input.label??`Mesa ${table.number}`).slice(0,80),0,user.id);
+            const result=db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,customer_access_code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?,?,?)')
+              .run(restaurant.id,table.id,code,randomBytes(32).toString('base64url'),makeCustomerAccessCode(),String(input.label??`Mesa ${table.number}`).slice(0,80),0,user.id);
             if(Number(input.festivalGuests)>0) db.prepare('UPDATE tabs SET festival_guests=? WHERE id=?').run(Math.min(20,Number(input.festivalGuests)),Number(result.lastInsertRowid));
             return send(res,201,{id:Number(result.lastInsertRowid),code});
           }
@@ -362,7 +381,7 @@ const server=createServer(async(req,res)=>{
           if(req.method==='PATCH'&&sub==='/tab') {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=?').get(Number(input.id),restaurant.id);
             if(!tab)return fail(res,404,'Comanda não encontrada'); if(input.status==='closed') db.prepare("UPDATE tabs SET status='closed',closed_at=CURRENT_TIMESTAMP WHERE id=?").run(tab.id);
-            if(input.status==='open') {db.prepare("UPDATE tabs SET status='open' WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
+            if(input.status==='open') {if(tab.status==='closed')db.prepare("UPDATE tabs SET status='open',customer_token=?,customer_access_code=? WHERE id=?").run(randomBytes(32).toString('base64url'),makeCustomerAccessCode(),tab.id);else db.prepare("UPDATE tabs SET status='open' WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/products') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);
@@ -419,7 +438,7 @@ const server=createServer(async(req,res)=>{
           }
           if(req.method==='POST'&&sub==='/tables') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),number=Number(input.number);if(!Number.isInteger(number)||number<1||number>999)return fail(res,400,'Número inválido');
-            try { const r=db.prepare('INSERT INTO dining_tables(restaurant_id,number,area) VALUES (?,?,?)').run(restaurant.id,number,String(input.area??'Salão').slice(0,60));return send(res,201,{id:Number(r.lastInsertRowid)}); } catch { return fail(res,409,'Número de mesa já cadastrado'); }
+            try { const r=db.prepare('INSERT INTO dining_tables(restaurant_id,number,table_token,area) VALUES (?,?,?,?)').run(restaurant.id,number,randomBytes(32).toString('base64url'),String(input.area??'Salão').slice(0,60));return send(res,201,{id:Number(r.lastInsertRowid)}); } catch { return fail(res,409,'Número de mesa já cadastrado'); }
           }
           if(req.method==='POST'&&sub==='/users') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),username=String(input.username??'').trim().toLowerCase(),name=String(input.displayName??'').trim(),role=input.role,pin=String(input.pin??'');
@@ -432,7 +451,7 @@ const server=createServer(async(req,res)=>{
       return fail(res,404,'Rota não encontrada');
     }
     if(req.method==='GET') {
-      const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|equipe|gestao)$/.test(path);
+      const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|equipe|gestao)$/.test(path);
       const requested=decodeURIComponent(path==='/'||appRoute?'/index.html':path),file=resolve(root,'.'+requested);
       if(!file.startsWith(root+sep)&&file!==root) return fail(res,403,'Acesso negado');
       try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache'});return res.end(data); }

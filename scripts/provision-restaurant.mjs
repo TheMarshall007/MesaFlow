@@ -14,13 +14,13 @@ try {
   const salt=randomBytes(16).toString('hex');
   const create=db.prepare('INSERT INTO restaurants(slug,name) VALUES (?,?)');
   const user=db.prepare('INSERT INTO users(restaurant_id,username,display_name,role,pin_salt,pin_hash) VALUES (?,?,?,?,?,?)');
-  const table=db.prepare('INSERT INTO dining_tables(restaurant_id,number,area) VALUES (?,?,?)');
+  const table=db.prepare('INSERT INTO dining_tables(restaurant_id,number,table_token,area) VALUES (?,?,?,?)');
   const category=db.prepare('INSERT INTO categories(restaurant_id,name,sort_order) VALUES (?,?,?)');
   db.exec('BEGIN IMMEDIATE');
   try {
     const id=Number(create.run(slug,name).lastInsertRowid);
     user.run(id,username,'Gerência','manager',salt,scryptSync(pin,salt,64).toString('hex'));
-    for(let n=1;n<=8;n++)table.run(id,n,'Salão');
+    for(let n=1;n<=8;n++)table.run(id,n,randomBytes(32).toString('base64url'),'Salão');
     for(const [title,order] of [['Sushis e rolls',1],['Temakis',2],['Bebidas',3],['Festival / rodízio',4]])category.run(id,title,order);
     db.exec('COMMIT');
   } catch(error) { db.exec('ROLLBACK');throw error; }
