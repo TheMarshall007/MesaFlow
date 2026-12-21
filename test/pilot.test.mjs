@@ -27,6 +27,20 @@ test('cliente abre cardápio sem conta e gerente vê a operação autenticada',a
   const denied=await request('/api/restaurants/koi-sushi/staff/state');assert.equal(denied.response.status,401);
 });
 
+test('demonstracao mantem duas promocoes ativas e aplica temaki cortesia ao festival',async()=>{
+  const menu=await request('/api/public/koi-sushi/tab/KOI-101'),benefit=menu.data.promotions.find(p=>p.kind==='festival_benefit');
+  assert.ok(menu.data.promotions.length>=2);assert.ok(menu.data.promotions.every(p=>p.active));
+  assert.equal(benefit.name,'Festival: 2 temakis de salmão por pessoa');assert.deepEqual(benefit.days,[]);assert.equal(benefit.benefit_per_guest,2);
+  const temaki=menu.data.products.find(p=>p.name==='Temaki salmão'),festival=menu.data.products.find(p=>p.name==='Festival adulto');
+  const noFestival=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:7,label:'Teste sem festival'}});
+  const regular=await request(`/api/public/koi-sushi/tab/${noFestival.data.code}/estimate`,{method:'POST',body:{items:[{productId:temaki.id,quantity:1}]}});
+  assert.equal(regular.data.items[0].freeQuantity,0);assert.equal(regular.data.totalCents,3290);
+  const withFestival=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:8,label:'Teste com festival'}});
+  const estimate=await request(`/api/public/koi-sushi/tab/${withFestival.data.code}/estimate`,{method:'POST',body:{items:[{productId:festival.id,quantity:1},{productId:temaki.id,quantity:3}]}});
+  const temakiLine=estimate.data.items.find(item=>item.productId===temaki.id);
+  assert.equal(estimate.data.festivalGuests,1);assert.equal(temakiLine.freeQuantity,2);assert.equal(temakiLine.lineTotalCents,3290);assert.equal(estimate.data.totalCents,12280);
+});
+
 test('start page separates clean and operational demo flows',async()=>{
   const page=await fetch(base+'/'),html=await page.text();assert.equal(page.status,200);assert.match(html,/app\.js/);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});
@@ -59,6 +73,7 @@ test('demo reset restores reserved tabs without changing the clean tab',async()=
   assert.equal(reset.status,0,reset.stderr);assert.match(reset.stdout,/KOI-D01\/02\/03/);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});
   assert.equal(state.data.tabs.filter(tab=>/^KOI-D0[123]$/.test(tab.code)).length,3);
+  assert.equal(state.data.promotions.filter(p=>p.name==='Festival: 2 temakis de salmão por pessoa').length,1);
   for(const status of ['new','preparing','ready'])assert.ok(state.data.orders.some(order=>order.status===status));
   assert.ok(state.data.calls.some(call=>call.tab_code==='KOI-D02'&&call.status==='open'));
   assert.equal((await request('/api/public/koi-sushi/tab/KOI-101')).data.orders.length,0);

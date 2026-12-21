@@ -117,7 +117,7 @@ if (!hasRestaurant) {
   db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents)
     VALUES (?,?,?,?,?,?)`).run(restaurantId,festival,'Festival infantil','Preço por participante','festival',4990);
   const promoId = Number(db.prepare(`INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time,benefit_per_guest)
-    VALUES (?,?,?,?,?,?,?)`).run(restaurantId, 'Festival de quinta: 2 temakis por pessoa', 'festival_benefit', JSON.stringify([4]), '17:00','23:59',2).lastInsertRowid);
+    VALUES (?,?,?,?,?,?,?)`).run(restaurantId, 'Festival: 2 temakis de salmão por pessoa', 'festival_benefit', '[]', '00:00','23:59',2).lastInsertRowid);
   db.prepare('INSERT INTO promotion_products(promotion_id,product_id) VALUES (?,?)').run(promoId, temakiId);
   const addTab = db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,label,festival_guests,opened_by) VALUES (?,?,?,?,?,?)');
   addTab.run(restaurantId, 1, 'KOI-101', 'Mesa 1 · comanda principal', 2, 2);
@@ -143,6 +143,16 @@ export function seedDemoScenario(rid=koi?.id) {
   if (tea&&!db.prepare("SELECT id FROM promotions WHERE restaurant_id=? AND name='Pausa para o cha' ").get(rid)) {
     const promo=Number(db.prepare("INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time) VALUES (?,?, 'discount','[]','00:00','23:59')").run(rid,'Pausa para o cha').lastInsertRowid);
     db.prepare('INSERT INTO promotion_products(promotion_id,product_id,discount_price_cents) VALUES (?,?,?)').run(promo,tea.id,790);
+  }
+  const temaki=db.prepare("SELECT id FROM products WHERE restaurant_id=? AND name='Temaki salmão'").get(rid);
+  let festivalPromo=db.prepare("SELECT id,days_json FROM promotions WHERE restaurant_id=? AND name LIKE 'Festival%2 temakis%pessoa' AND kind='festival_benefit'").get(rid);
+  if(temaki&&!festivalPromo) {
+    const id=Number(db.prepare("INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time,benefit_per_guest,active) VALUES (?,?,'festival_benefit','[]','00:00','23:59',2,1)").run(rid,'Festival: 2 temakis de salmão por pessoa').lastInsertRowid);
+    db.prepare('INSERT INTO promotion_products(promotion_id,product_id) VALUES (?,?)').run(id,temaki.id);
+  } else if(temaki&&festivalPromo) {
+    // Upgrade the original Thursday-only demo promotion once; later manager edits remain intact.
+    if(JSON.stringify(JSON.parse(festivalPromo.days_json))==='[4]') db.prepare("UPDATE promotions SET name='Festival: 2 temakis de salmão por pessoa',days_json='[]',start_time='00:00',end_time='23:59',starts_on=NULL,ends_on=NULL,benefit_per_guest=2,active=1 WHERE id=?").run(festivalPromo.id);
+    db.prepare('INSERT OR IGNORE INTO promotion_products(promotion_id,product_id) VALUES (?,?)').run(festivalPromo.id,temaki.id);
   }
   const demoTables=[['KOI-D01',3,'Mesa 3 - jantar de casal',0],['KOI-D02',4,'Mesa 4 - festival em familia',2],['KOI-D03',6,'Mesa 6 - encontro',0]];
   const server=db.prepare("SELECT id FROM users WHERE restaurant_id=? AND role='server' ORDER BY id LIMIT 1").get(rid)?.id;
