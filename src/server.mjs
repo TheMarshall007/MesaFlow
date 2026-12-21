@@ -186,10 +186,17 @@ function requireStaff(req,res,restaurant,roles=[]) {
 const callStreams=new Map(),customerCallStreams=new Map();
 function publishCallChange(restaurantId,tabId) {
   for(const stream of callStreams.get(restaurantId)??[]) {
-    if(!auth(stream.req,restaurantId,['server','manager'])) { stream.res.end(); continue; }
-    stream.res.write('event: calls_changed\ndata: {}\n\n');
+    const user=auth(stream.req,restaurantId);if(!user) { stream.res.end(); continue; }
+    if(user.role!=='kitchen')stream.res.write('event: calls_changed\ndata: {}\n\n');
   }
   for(const stream of customerCallStreams.get(tabId)??[])stream.res.write('event: call_changed\ndata: {}\n\n');
+}
+function publishOrderChange(restaurantId,tabId) {
+  for(const stream of callStreams.get(restaurantId)??[]) {
+    if(!auth(stream.req,restaurantId,['server','manager','kitchen'])) { stream.res.end(); continue; }
+    stream.res.write('event: orders_changed\ndata: {}\n\n');
+  }
+  for(const stream of customerCallStreams.get(tabId)??[])stream.res.write('event: orders_changed\ndata: {}\n\n');
 }
 function openCustomerCallStream(req,res,tab) {
   res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
@@ -202,12 +209,11 @@ function openCustomerCallStream(req,res,tab) {
 function openCallStream(req,res,restaurant) {
   const user=requireStaff(req,res,restaurant);
   if(!user)return true;
-  if(user.role==='kitchen') { fail(res,403,'A cozinha não recebe chamados'); return true; }
   res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
   res.write('event: ready\ndata: {}\n\n');
   const stream={req,res},streams=callStreams.get(restaurant.id)??new Set();streams.add(stream);callStreams.set(restaurant.id,streams);
   const heartbeat=setInterval(()=>{
-    if(!auth(req,restaurant.id,['server','manager'])) { res.end(); return; }
+    if(!auth(req,restaurant.id,['server','manager','kitchen'])) { res.end(); return; }
     res.write(': keep-alive\n\n');
   },25_000);heartbeat.unref();
   res.on('close',()=>{clearInterval(heartbeat);streams.delete(stream);if(!streams.size)callStreams.delete(restaurant.id);});
@@ -249,7 +255,7 @@ const server=createServer(async(req,res)=>{
         }
         if(req.method==='POST'&&m[3]==='orders') {
           const input=await body(req),id=addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'guest'});
-          const fresh=lookupTab(m[1],m[2]); return send(res,201,{orderId:id,...customerView(restaurant,fresh.tab)});
+          publishOrderChange(restaurant.id,tab.id);const fresh=lookupTab(m[1],m[2]); return send(res,201,{orderId:id,...customerView(restaurant,fresh.tab)});
         }
         if(req.method==='POST'&&m[3]==='calls') {
           const open=db.prepare("SELECT id FROM service_calls WHERE tab_id=? AND status!='done'").get(tab.id);
@@ -309,14 +315,14 @@ const server=createServer(async(req,res)=>{
           }
           if(req.method==='POST'&&sub==='/orders') {
             if(user.role==='kitchen') return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE restaurant_id=? AND id=?').get(restaurant.id,Number(input.tabId));
-            if(!tab) return fail(res,404,'Comanda não encontrada');applyActivePromotionsToOpenTabs(restaurant.id,user.id);return send(res,201,{orderId:addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'server',actorId:user.id})});
+            if(!tab) return fail(res,404,'Comanda não encontrada');applyActivePromotionsToOpenTabs(restaurant.id,user.id);const orderId=addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'server',actorId:user.id});publishOrderChange(restaurant.id,tab.id);return send(res,201,{orderId});
           }
           if(req.method==='PATCH'&&(m= sub.match(/^\/orders\/(\d+)$/))) {
             const input=await body(req),orderId=Number(m[1]);
             if(user.role==='server'&&input.status!=='cancelled') return fail(res,403,'Garçom só pode cancelar pedido');
             if(user.role==='kitchen'&&input.status==='cancelled') return fail(res,403,'Cozinha não pode cancelar pedido');
             if(!['new','preparing','ready','served','cancelled'].includes(input.status)) return fail(res,400,'Estado inválido');
-            const order=db.prepare('SELECT id,status FROM orders WHERE id=? AND restaurant_id=?').get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');
+            const order=db.prepare('SELECT id,status,tab_id FROM orders WHERE id=? AND restaurant_id=?').get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');
             if(user.role==='kitchen'&&{new:'preparing',preparing:'ready',ready:'served'}[order.status]!==input.status)return fail(res,403,'Transicao de preparo nao permitida');
             if(input.status==='cancelled') {
               const festivalOrder=db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS count FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND p.kind='festival'`).get(orderId).count;
@@ -341,7 +347,7 @@ const server=createServer(async(req,res)=>{
               db.prepare('UPDATE tabs SET festival_guests=? WHERE id=?').run(guests,tabId);
             }
             db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)').run(restaurant.id,orderId,user.id,'status_changed',JSON.stringify({status:input.status}));
-            return send(res,200,{ok:true});
+            publishOrderChange(restaurant.id,order.tab_id);return send(res,200,{ok:true});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/calls\/(\d+)\/(claim|done)$/))) {
             if(user.role==='kitchen')return fail(res,403,'A cozinha nao gerencia chamados');

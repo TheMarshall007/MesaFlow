@@ -178,7 +178,7 @@ test('promocao vigente atualiza pedidos de comandas abertas e preserva as encerr
 test('painel autenticado recebe chamados e atualizacoes em tempo real por SSE',async()=>{
   const serverCookie=await login('garcom'),anonymous=await fetch(`${base}/api/restaurants/koi-sushi/staff/events`),denied=await fetch(`${base}/api/restaurants/koi-sushi/staff/events`,{headers:{cookie:kitchenCookie}});
   assert.equal(anonymous.status,401);
-  assert.equal(denied.status,403);
+  assert.equal(denied.status,200);await denied.body.cancel();
   const stream=await fetch(`${base}/api/restaurants/koi-sushi/staff/events`,{headers:{cookie:serverCookie,accept:'text/event-stream'}});
   assert.equal(stream.status,200);assert.match(stream.headers.get('content-type'),/text\/event-stream/);
   const reader=stream.body.getReader(),decoder=new TextDecoder();let buffer='';
@@ -191,6 +191,19 @@ test('painel autenticado recebe chamados e atualizacoes em tempo real por SSE',a
     const claimed=await request(`/api/restaurants/koi-sushi/staff/calls/${opened.data.id}/claim`,{method:'PATCH',cookie:serverCookie});assert.equal(claimed.response.status,200);
     assert.match(await readUntil('event: calls_changed'),/data: \{\}/);
   }finally{await reader.cancel();}
+});
+
+test('pedido e mudanca de preparo sincronizam cozinha e cliente por SSE',async()=>{
+  const tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:8,label:'Pedido em tempo real'}}),menu=await request(`/api/public/koi-sushi/tab/${tab.data.code}`),product=menu.data.products.find(item=>item.kind==='menu'),customerPath=`/api/public/koi-sushi/tab/${tab.data.code}`,customerEvents=await fetch(`${base}${customerPath}/events`),kitchenEvents=await fetch(`${base}/api/restaurants/koi-sushi/staff/events`,{headers:{cookie:kitchenCookie,accept:'text/event-stream'}});
+  assert.equal(customerEvents.status,200);assert.equal(kitchenEvents.status,200);
+  const makeReader=response=>{const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';return {reader,read:async expected=>{let timer;try{return await Promise.race([(async()=>{while(!buffer.includes(expected)){const next=await reader.read();if(next.done)throw new Error('Stream SSE encerrado');buffer+=decoder.decode(next.value,{stream:true});}const result=buffer;buffer=buffer.slice(buffer.indexOf(expected)+expected.length);return result;})(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Evento SSE ausente: ${expected}`)),1500);})]);}finally{clearTimeout(timer);}}};};
+  const customer=makeReader(customerEvents),kitchen=makeReader(kitchenEvents);
+  try{
+    await customer.read('event: ready');await kitchen.read('event: ready');
+    const placed=await request(`${customerPath}/orders`,{method:'POST',body:{items:[{productId:product.id,quantity:1}]}});assert.equal(placed.response.status,201);await customer.read('event: orders_changed');await kitchen.read('event: orders_changed');
+    const updated=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status:'preparing'}});assert.equal(updated.response.status,200);await customer.read('event: orders_changed');await kitchen.read('event: orders_changed');
+    assert.equal((await request(customerPath)).data.orders.find(order=>order.id===placed.data.orderId).status,'preparing');
+  }finally{await customer.reader.cancel();await kitchen.reader.cancel();}
 });
 
 test('cliente recebe estado do chamado e SSE ate a conclusao da equipe',async()=>{
