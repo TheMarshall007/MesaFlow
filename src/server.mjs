@@ -1,21 +1,50 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, resolve, sep } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, extname, resolve, sep } from 'node:path';
 import { randomBytes, createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { db, restaurantBySlug, safeRestaurantState } from './db.mjs';
+import Busboy from 'busboy';
+import sharp from 'sharp';
+import { dataRoot, db, restaurantBySlug, safeRestaurantState, uploadRoot } from './db.mjs';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT ?? 4173);
 const host = process.env.HOST ?? '127.0.0.1';
-const mime = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml'};
+const mime = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.webp':'image/webp'};
 const hash = value => createHash('sha256').update(value).digest('hex');
 const send = (res,status,data) => { res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data)); };
 const fail = (res,status,message) => send(res,status,{error:message});
 async function body(req) {
   let raw=''; for await(const chunk of req) { raw += chunk; if(raw.length>128_000) throw Object.assign(new Error('Corpo muito grande'),{status:413}); }
   try { return raw ? JSON.parse(raw) : {}; } catch { throw Object.assign(new Error('JSON inválido'),{status:400}); }
+}
+async function uploadedProductImage(req) {
+  return new Promise((resolveImage, reject) => {
+    let parser;
+    try { parser = Busboy({ headers: req.headers, limits: { files: 1, fileSize: 8 * 1024 * 1024, fields: 0 } }); }
+    catch { reject(Object.assign(new Error('Envie uma imagem JPEG, PNG ou WebP'), {status:400})); return; }
+    let chunks = [], found = false, tooLarge = false;
+    parser.on('file', (name, stream, info) => {
+      if (name !== 'image' || found) { stream.resume(); return; }
+      found = true;
+      stream.on('limit', () => { tooLarge = true; });
+      stream.on('data', chunk => chunks.push(chunk));
+    });
+    parser.on('error', () => reject(Object.assign(new Error('Upload invÃ¡lido'), {status:400})));
+    parser.on('close', async () => {
+      if (tooLarge) return reject(Object.assign(new Error('A imagem deve ter no mÃ¡ximo 8 MB'), {status:413}));
+      if (!found || !chunks.length) return reject(Object.assign(new Error('Selecione uma imagem'), {status:400}));
+      try {
+        const input = Buffer.concat(chunks);
+        const metadata = await sharp(input, { limitInputPixels: 20_000_000 }).metadata();
+        if (!['jpeg','png','webp'].includes(metadata.format)) throw new Error('Formato');
+        const output = await sharp(input, { limitInputPixels: 20_000_000 }).rotate().resize(1200, 900, {fit:'cover',position:'attention'}).webp({quality:84,effort:4}).toBuffer();
+        resolveImage(output);
+      } catch { reject(Object.assign(new Error('Imagem invÃ¡lida. Use JPEG, PNG ou WebP'), {status:400})); }
+    });
+    req.pipe(parser);
+  });
 }
 function cookie(req,name) { return (req.headers.cookie??'').split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1); }
 function auth(req,restaurantId,roles=[]) {
@@ -38,7 +67,7 @@ const activePromotions = (rid,now=new Date()) => {
 };
 function customerView(restaurant,tab) {
   const categories=db.prepare('SELECT * FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurant.id);
-  const products=db.prepare('SELECT * FROM products WHERE restaurant_id=? AND available=1 ORDER BY category_id,id').all(restaurant.id).map(p=>({...p,options:JSON.parse(p.options_json)}));
+  const products=db.prepare('SELECT * FROM products WHERE restaurant_id=? AND available=1 ORDER BY category_id,id').all(restaurant.id).map(p=>({...p,options:JSON.parse(p.options_json),imageUrl:p.image_path.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${p.id}/image`:p.image_path}));
   const orders=db.prepare(`SELECT o.*,json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,
     'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity)) AS items
     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY o.id ORDER BY o.created_at`).all(tab.id)
@@ -105,6 +134,16 @@ const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,`http://${req.headers.host??'localhost'}`),path=url.pathname;
     if(req.method==='GET'&&path==='/api/health') return send(res,200,{ok:true,product:'MesaFlow',version:'0.1.0'});
+    let imageMatch=path.match(/^\/api\/public\/([^/]+)\/products\/(\d+)\/image$/);
+    if(imageMatch&&req.method==='GET') {
+      const restaurant=restaurantBySlug(imageMatch[1]);
+      const product=restaurant&&db.prepare('SELECT image_path FROM products WHERE id=? AND restaurant_id=?').get(Number(imageMatch[2]),restaurant.id);
+      if(!product?.image_path.startsWith('uploads/')) return fail(res,404,'Imagem nÃ£o encontrada');
+      const file=resolve(dataRoot,product.image_path);
+      if(!file.startsWith(uploadRoot+sep)) return fail(res,404,'Imagem nÃ£o encontrada');
+      try { const data=await readFile(file);res.writeHead(200,{'content-type':'image/webp','cache-control':'public, max-age=3600','x-content-type-options':'nosniff'});return res.end(data); }
+      catch { return fail(res,404,'Imagem nÃ£o encontrada'); }
+    }
     if(path.startsWith('/api/')) {
       let m=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)(?:\/(orders|calls|festival))?$/);
       if(m) {
@@ -215,6 +254,15 @@ const server=createServer(async(req,res)=>{
             const result=db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents,options_json,festival_eligible,sells_extra)
               VALUES (?,?,?,?,?,?,?,?,?)`).run(restaurant.id,Number(input.categoryId)||null,name,String(input.description??'').slice(0,240),input.kind==='festival'?'festival':'menu',price,JSON.stringify(options),input.festivalEligible?1:0,input.sellsExtra===false?0:1);
             return send(res,201,{id:Number(result.lastInsertRowid)});
+          }
+          if(req.method==='POST'&&(m=sub.match(/^\/products\/(\d+)\/image$/))) {
+            if(user.role!=='manager')return fail(res,403,'Somente gerente');
+            const productId=Number(m[1]),product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);
+            if(!product)return fail(res,404,'Produto nÃ£o encontrado');
+            const image=await uploadedProductImage(req),relative=`uploads/${restaurant.id}/products/${productId}.webp`,file=resolve(uploadRoot,String(restaurant.id),'products',`${productId}.webp`);
+            await mkdir(dirname(file),{recursive:true});await writeFile(file,image);
+            db.prepare('UPDATE products SET image_path=? WHERE id=? AND restaurant_id=?').run(relative,productId,restaurant.id);
+            return send(res,200,{imageUrl:`/api/public/${restaurant.slug}/products/${productId}/image`});
           }
           if(req.method==='POST'&&sub==='/promotions') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];

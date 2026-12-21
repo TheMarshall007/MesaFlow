@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync } from 'node:crypto';
 
 const file = resolve(process.env.MESAFLOW_DB ?? 'data/mesaflow.sqlite');
+export const dataRoot = dirname(file);
+export const uploadRoot = resolve(dataRoot, 'uploads');
 mkdirSync(dirname(file), { recursive: true });
 export const db = new DatabaseSync(file);
 db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
@@ -39,7 +41,8 @@ CREATE TABLE IF NOT EXISTS products (
   name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'menu' CHECK(kind IN ('menu','festival')),
   price_cents INTEGER NOT NULL DEFAULT 0,
   options_json TEXT NOT NULL DEFAULT '[]', festival_eligible INTEGER NOT NULL DEFAULT 0,
-  available INTEGER NOT NULL DEFAULT 1, sells_extra INTEGER NOT NULL DEFAULT 1
+  available INTEGER NOT NULL DEFAULT 1, sells_extra INTEGER NOT NULL DEFAULT 1,
+  image_path TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS promotions (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), name TEXT NOT NULL,
@@ -84,6 +87,10 @@ CREATE INDEX IF NOT EXISTS idx_orders_tab_created ON orders(tab_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_calls_status ON service_calls(restaurant_id,status,created_at);
 `);
 
+if (!db.prepare('PRAGMA table_info(products)').all().some(column => column.name === 'image_path')) {
+  db.exec("ALTER TABLE products ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
+}
+
 const hasRestaurant = db.prepare('SELECT id FROM restaurants WHERE slug = ?').get('koi-sushi');
 if (!hasRestaurant) {
   const createRestaurant = db.prepare('INSERT INTO restaurants(slug,name) VALUES (?,?)');
@@ -116,6 +123,15 @@ if (!hasRestaurant) {
   addTab.run(restaurantId, 1, 'KOI-101', 'Mesa 1 · comanda principal', 2, 2);
 }
 
+const demoPhotos = new Map([
+  ['Uramaki salmão', '/images/products/uramaki-salmon.jpg'], ['Hot roll', '/images/products/hot-roll.jpg'],
+  ['Temaki salmão', '/images/products/temaki-salmon.jpg'], ['Chá verde gelado', '/images/products/iced-green-tea.jpg'],
+  ['Festival adulto', '/images/products/festival-adult.jpg'], ['Festival infantil', '/images/products/festival-child.jpg']
+]);
+for (const [name, imagePath] of demoPhotos) {
+  db.prepare("UPDATE products SET image_path=? WHERE name=? AND image_path='' AND restaurant_id=(SELECT id FROM restaurants WHERE slug='koi-sushi')").run(imagePath, name);
+}
+
 export function restaurantBySlug(slug) {
   return db.prepare('SELECT * FROM restaurants WHERE slug = ?').get(slug);
 }
@@ -127,7 +143,7 @@ export function safeRestaurantState(restaurantId) {
     FROM tabs t JOIN dining_tables d ON d.id=t.table_id LEFT JOIN users u ON u.id=t.opened_by
     WHERE t.restaurant_id=? ORDER BY t.opened_at DESC`).all(restaurantId);
   const categories = db.prepare('SELECT * FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurantId);
-  const products = db.prepare('SELECT * FROM products WHERE restaurant_id=? ORDER BY category_id,id').all(restaurantId).map(p=>({...p,options:JSON.parse(p.options_json)}));
+  const products = db.prepare('SELECT * FROM products WHERE restaurant_id=? ORDER BY category_id,id').all(restaurantId).map(p=>({...p,options:JSON.parse(p.options_json),imageUrl:p.image_path.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${p.id}/image`:p.image_path}));
   const promotions = db.prepare(`SELECT p.*, GROUP_CONCAT(pp.product_id) AS product_ids FROM promotions p
     LEFT JOIN promotion_products pp ON pp.promotion_id=p.id WHERE p.restaurant_id=? GROUP BY p.id ORDER BY p.id DESC`).all(restaurantId)
     .map(p=>({...p,days:JSON.parse(p.days_json),productIds:p.product_ids?p.product_ids.split(',').map(Number):[],

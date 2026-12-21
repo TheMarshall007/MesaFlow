@@ -1,7 +1,7 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp,rm } from 'node:fs/promises';
+import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -31,6 +31,17 @@ test('gerente recebe imagem SVG de QR autenticada para a comanda',async()=>{
   const response=await fetch(`${base}/api/restaurants/koi-sushi/staff/tabs/KOI-101/qr.svg`,{headers:{cookie:managerCookie}});
   assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/image\/svg\+xml/);assert.match(await response.text(),/<svg/);
   const denied=await fetch(`${base}/api/restaurants/koi-sushi/staff/tabs/KOI-101/qr.svg`);assert.equal(denied.status,401);
+});
+
+test('gerente atualiza foto de produto e cliente recebe WebP no escopo do restaurante',async()=>{
+  const menu=await request('/api/public/koi-sushi/tab/KOI-101'),product=menu.data.products.find(p=>p.name==='Hot roll');
+  assert.match(product.imageUrl,/^\/images\/products\/hot-roll\.jpg$/);
+  const form=new FormData();form.append('image',new Blob([await readFile(new URL('../public/images/products/uramaki-salmon.jpg',import.meta.url))],{type:'image/jpeg'}),'foto.jpg');
+  const upload=await fetch(`${base}/api/restaurants/koi-sushi/staff/products/${product.id}/image`,{method:'POST',headers:{cookie:managerCookie},body:form});
+  assert.equal(upload.status,200);const uploaded=await upload.json();assert.match(uploaded.imageUrl,/^\/api\/public\/koi-sushi\/products\/\d+\/image$/);
+  const photo=await fetch(`${base}${uploaded.imageUrl}`);assert.equal(photo.status,200);assert.match(photo.headers.get('content-type'),/image\/webp/);assert.ok((await photo.arrayBuffer()).byteLength>1000);
+  const refreshed=await request('/api/public/koi-sushi/tab/KOI-101');assert.equal(refreshed.data.products.find(p=>p.id===product.id).imageUrl,uploaded.imageUrl);
+  const garcom=await login('garcom'),denied=await fetch(`${base}/api/restaurants/koi-sushi/staff/products/${product.id}/image`,{method:'POST',headers:{cookie:garcom},body:form});assert.equal(denied.status,403);
 });
 
 test('pedido do cliente, festival e benefício promocional chegam à cozinha',async()=>{
