@@ -249,7 +249,8 @@ const server=createServer(async(req,res)=>{
       const tableEntry=path.match(/^\/api\/public\/([^/]+)\/table\/([^/]+)(?:\/(resolve))?$/);
       if(tableEntry) {
         const restaurant=restaurantBySlug(tableEntry[1]);if(!restaurant)return fail(res,404,'Restaurante não encontrado');
-        const table=db.prepare('SELECT id,number,area FROM dining_tables WHERE restaurant_id=? AND table_token=? AND active=1').get(restaurant.id,tableEntry[2]);if(!table)return fail(res,404,'QR da mesa não encontrado');
+        const table=db.prepare('SELECT id,number,area FROM dining_tables WHERE restaurant_id=? AND table_token=? AND active=1').get(restaurant.id,tableEntry[2]);
+        if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode==='cards')return fail(res,409,'Este restaurante usa cartões QR');if(!table)return fail(res,404,'QR da mesa não encontrado');
         if(req.method==='GET'&&!tableEntry[3]) {
           db.exec('BEGIN IMMEDIATE');
           try {
@@ -272,6 +273,16 @@ const server=createServer(async(req,res)=>{
         }
         if(req.method==='POST'&&tableEntry[3]) {const input=await body(req),tab=db.prepare("SELECT customer_token FROM tabs WHERE restaurant_id=? AND table_id=? AND id=? AND status='open'").get(restaurant.id,table.id,Number(input.tabId));if(!tab)return fail(res,404,'Comanda não encontrada');return send(res,200,{state:'ready',customerToken:tab.customer_token});}
         return fail(res,405,'Método não permitido');
+      }
+      const cardEntry=path.match(/^\/api\/public\/([^/]+)\/card\/([^/]+)$/);
+      if(cardEntry&&req.method==='GET') {
+        const restaurant=restaurantBySlug(cardEntry[1]);if(!restaurant)return fail(res,404,'Restaurante nao encontrado');
+        const mode=db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode;
+        if(mode!=='cards')return fail(res,409,'Este restaurante usa QR fixo por mesa');
+        const card=db.prepare(`SELECT c.active,t.status,t.customer_token FROM physical_cards c LEFT JOIN tabs t ON t.id=c.assigned_tab_id WHERE c.restaurant_id=? AND c.token=?`).get(restaurant.id,cardEntry[2]);
+        if(!card||!card.active)return fail(res,404,'Cartão nao encontrado');
+        if(card.status!=='open'||!card.customer_token)return send(res,200,{state:'unassigned'});
+        return send(res,200,{state:'ready',customerToken:card.customer_token});
       }
       let publicEvents=path.match(/^\/api\/public\/([^/]+)\/tab\/([^/]+)\/events$/);
     if(req.method==='GET'&&publicEvents) {const found=lookupTab(publicEvents[1],publicEvents[2]);if(!found)return fail(res,404,'QR ou comanda não encontrados');return openCustomerCallStream(req,res,found.tab);}
@@ -333,18 +344,44 @@ const server=createServer(async(req,res)=>{
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
           if(req.method==='GET'&&(m=sub.match(/^\/tables\/(\d+)\/qr\.svg$/))) {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão');
+            if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode==='cards')return fail(res,409,'Este restaurante usa cartões QR');
             const table=db.prepare('SELECT number,table_token FROM dining_tables WHERE restaurant_id=? AND id=? AND active=1').get(restaurant.id,Number(m[1]));if(!table)return fail(res,404,'Mesa não encontrada');
             const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');
             const target=`${base}/r/${encodeURIComponent(restaurant.slug)}/mesa-fixa/${encodeURIComponent(table.table_token)}`;
             const svg=await QRCode.toString(target,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
             res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff','x-qr-target':target});return res.end(svg);
           }
+          const cardQrMatch=sub.match(/^\/cards\/(\d+)\/qr\.svg$/);
+          if(req.method==='GET'&&cardQrMatch) {
+            if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão');
+            if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Este restaurante usa QR fixo por mesa');
+            const card=db.prepare('SELECT token,code,active FROM physical_cards WHERE id=? AND restaurant_id=?').get(Number(cardQrMatch[1]),restaurant.id);if(!card||!card.active)return fail(res,404,'Cartão nao encontrado');
+            const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');const target=`${base}/r/${encodeURIComponent(restaurant.slug)}/cartao/${encodeURIComponent(card.token)}`;
+            const svg=await QRCode.toString(target,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff','x-qr-target':target});return res.end(svg);
+          }
           if(req.method==='GET'&&sub==='/state') {
             applyActivePromotionsToOpenTabs(restaurant.id);
             const state=safeRestaurantState(restaurant.id),currentUser={id:user.id,name:user.display_name,role:user.role};
             if(user.role==='manager')return send(res,200,{...state,currentUser});
-            if(['server','cashier'].includes(user.role))return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs:state.tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders:state.orders,calls:state.calls,arrivals:state.arrivals,qrSettings:state.qrSettings,currentUser});
+            if(['server','cashier'].includes(user.role))return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs:state.tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders:state.orders,calls:state.calls,arrivals:state.arrivals,qrSettings:state.qrSettings,cards:state.cards,currentUser});
             return send(res,200,{restaurant:state.restaurant,orders:state.orders,currentUser});
+          }
+          if(req.method==='POST'&&sub==='/cards') {
+            if(user.role!=='manager')return fail(res,403,'Somente gerente');
+            if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Ative o modo cartões antes de cadastrar');
+            const input=await body(req),count=Number(input.count),prefix=String(input.prefix??'Cartão').trim().slice(0,40);
+            if(!Number.isInteger(count)||count<1||count>500)return fail(res,400,'Cadastre entre 1 e 500 cartões por lote');
+            const created=[];db.exec('BEGIN IMMEDIATE');try{const add=db.prepare('INSERT INTO physical_cards(restaurant_id,code,token,label,created_by) VALUES (?,?,?,?,?)');for(let i=0;i<count;i++){let code;do{code=`${restaurant.slug.slice(0,3).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;}while(db.prepare('SELECT 1 FROM physical_cards WHERE restaurant_id=? AND code=?').get(restaurant.id,code));const result=add.run(restaurant.id,code,randomBytes(32).toString('base64url'),`${prefix} ${code.slice(-4)}`,user.id);created.push(Number(result.lastInsertRowid));}db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}return send(res,201,{ids:created,count:created.length});
+          }
+          if(req.method==='POST'&&sub==='/cards/assign') {
+            if(!['manager','server'].includes(user.role))return fail(res,403,'Somente gerente ou garçom pode atribuir cartões');
+            if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Este restaurante usa QR fixo por mesa');
+            const input=await body(req),ids=Array.isArray(input.cardIds)?[...new Set(input.cardIds.map(Number))]:[],table=db.prepare('SELECT id,number FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.tableId),restaurant.id);
+            if(!table||!ids.length||ids.length>500||ids.some(id=>!Number.isInteger(id)||id<1))return fail(res,400,'Escolha uma mesa e de 1 a 500 cartões');
+            const tabs=[];db.exec('BEGIN IMMEDIATE');try{const cards=db.prepare(`SELECT id,code,label FROM physical_cards WHERE restaurant_id=? AND active=1 AND assigned_tab_id IS NULL AND id IN (${ids.map(()=>'?').join(',')})`).all(restaurant.id,...ids);if(cards.length!==ids.length){db.exec('ROLLBACK');return fail(res,409,'Um ou mais cartões nao estao disponiveis');}const addTab=db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,customer_access_code,label,opened_by) VALUES (?,?,?,?,?,?,?)'),assign=db.prepare('INSERT INTO physical_card_assignments(restaurant_id,card_id,tab_id,table_id,assigned_by) VALUES (?,?,?,?,?)');for(const card of cards){let code;do{code=`${restaurant.slug.slice(0,3).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;}while(db.prepare('SELECT 1 FROM tabs WHERE code=?').get(code));const token=randomBytes(32).toString('base64url'),result=addTab.run(restaurant.id,table.id,code,token,makeCustomerAccessCode(),card.label||`Mesa ${table.number}`,user.id),tabId=Number(result.lastInsertRowid);db.prepare('UPDATE physical_cards SET assigned_tab_id=? WHERE id=?').run(tabId,card.id);assign.run(restaurant.id,card.id,tabId,table.id,user.id);tabs.push({id:tabId,code,cardId:card.id});}db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}return send(res,201,{tabs});
+          }
+          if((m=sub.match(/^\/cards\/(\d+)\/active$/))&&req.method==='PATCH') {
+            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),card=db.prepare('SELECT id,assigned_tab_id FROM physical_cards WHERE id=? AND restaurant_id=?').get(Number(m[1]),restaurant.id);if(!card)return fail(res,404,'Cartão nao encontrado');if(input.active===false&&card.assigned_tab_id&&db.prepare("SELECT 1 FROM tabs WHERE id=? AND status='open'").get(card.assigned_tab_id))return fail(res,409,'Desvincule o cartao ao finalizar a comanda');db.prepare('UPDATE physical_cards SET active=? WHERE id=?').run(input.active===false?0:1,card.id);return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/tabs') {
             if(user.role==='kitchen') return fail(res,403,'Perfil sem permissão'); const input=await body(req),table=db.prepare('SELECT * FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.tableId),restaurant.id);
@@ -409,6 +446,7 @@ const server=createServer(async(req,res)=>{
               const activeOrders=db.prepare("SELECT id,status FROM orders WHERE tab_id=? AND status IN ('new','preparing','ready')").all(tab.id);
               db.prepare("UPDATE service_calls SET status='done',claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE tab_id=? AND status!='done'").run(user.id,tab.id);
               db.prepare("UPDATE tabs SET status='closed',closed_at=CURRENT_TIMESTAMP WHERE id=?").run(tab.id);
+              db.prepare('UPDATE physical_card_assignments SET released_by=?,released_at=CURRENT_TIMESTAMP,release_reason=? WHERE tab_id=? AND released_at IS NULL').run(user.id,String(input.reason||'tab_closed').slice(0,80),tab.id);db.prepare('UPDATE physical_cards SET assigned_tab_id=NULL WHERE assigned_tab_id=?').run(tab.id);
               if(!db.prepare("SELECT 1 FROM tabs WHERE table_id=? AND status='open'").get(tab.table_id))db.prepare('DELETE FROM table_qr_overrides WHERE table_id=?').run(tab.table_id);
               return send(res,200,{ok:true,warning:activeOrders.length?'Há pedidos ainda ativos na cozinha; eles permanecem na fila para a gerência resolver.':'',activeOrders});
             }
@@ -437,7 +475,10 @@ const server=createServer(async(req,res)=>{
             if(!['manager','cashier'].includes(user.role))return fail(res,403,'Somente gerência ou caixa pode consultar cobrança conjunta');const input=await body(req),ids=Array.isArray(input.tabIds)?[...new Set(input.tabIds.map(Number))]:[];if(ids.length<2||ids.length>20)return fail(res,400,'Selecione de 2 a 20 comandas');const marks=ids.map(()=>'?').join(','),tabs=db.prepare(`SELECT t.id,t.code,t.label,d.number AS tableNumber FROM tabs t JOIN dining_tables d ON d.id=t.table_id WHERE t.restaurant_id=? AND t.status='open' AND t.id IN (${marks})`).all(restaurant.id,...ids);if(tabs.length!==ids.length)return fail(res,404,'Comanda aberta não encontrada');const result=tabs.map(tab=>{const items=db.prepare("SELECT i.product_name AS name,SUM(i.quantity) AS quantity,i.unit_price_cents AS unitPriceCents,SUM((i.quantity-i.promo_free_quantity)*i.unit_price_cents) AS subtotalCents FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY i.product_name,i.unit_price_cents").all(tab.id);return {...tab,items,subtotalCents:items.reduce((s,i)=>s+i.subtotalCents,0)}});return send(res,200,{tabs:result,totalCents:result.reduce((s,t)=>s+t.subtotalCents,0)});
           }
           if(req.method==='PATCH'&&sub==='/qr-settings') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),keys=['show_menu','show_prices','show_items','show_total','allow_orders','allow_calls'],values=keys.map(k=>input[k]===false||input[k]===0?0:1);db.prepare('INSERT INTO restaurant_qr_settings(restaurant_id,show_menu,show_prices,show_items,show_total,allow_orders,allow_calls) VALUES (?,?,?,?,?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET show_menu=excluded.show_menu,show_prices=excluded.show_prices,show_items=excluded.show_items,show_total=excluded.show_total,allow_orders=excluded.allow_orders,allow_calls=excluded.allow_calls').run(restaurant.id,...values);if(input.tableId){const table=db.prepare('SELECT id FROM dining_tables WHERE id=? AND restaurant_id=?').get(Number(input.tableId),restaurant.id);if(!table)return fail(res,404,'Mesa não encontrada');db.prepare('INSERT INTO table_qr_overrides(table_id,show_menu,show_prices,show_items,show_total,allow_orders,allow_calls,updated_by) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(table_id) DO UPDATE SET show_menu=excluded.show_menu,show_prices=excluded.show_prices,show_items=excluded.show_items,show_total=excluded.show_total,allow_orders=excluded.allow_orders,allow_calls=excluded.allow_calls,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP').run(table.id,...values,user.id);}else db.prepare('DELETE FROM table_qr_overrides WHERE table_id=?').run(Number(input.resetTableId)||0);return send(res,200,{ok:true});
+            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),keys=['show_menu','show_prices','show_items','show_total','allow_orders','allow_calls'],values=keys.map(k=>input[k]===false||input[k]===0?0:1),current=db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode||'table',mode=input.qrMode??current;
+            if(!['table','cards'].includes(mode))return fail(res,400,'Modo de QR inválido');if(mode!==current&&db.prepare("SELECT 1 FROM tabs WHERE restaurant_id=? AND status='open' LIMIT 1").get(restaurant.id))return fail(res,409,'Finalize as comandas abertas antes de trocar o modo');
+            db.prepare('INSERT INTO restaurant_qr_settings(restaurant_id,show_menu,show_prices,show_items,show_total,allow_orders,allow_calls,qr_mode) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET show_menu=excluded.show_menu,show_prices=excluded.show_prices,show_items=excluded.show_items,show_total=excluded.show_total,allow_orders=excluded.allow_orders,allow_calls=excluded.allow_calls,qr_mode=excluded.qr_mode').run(restaurant.id,...values,mode);
+            if(input.tableId){const table=db.prepare('SELECT id FROM dining_tables WHERE id=? AND restaurant_id=?').get(Number(input.tableId),restaurant.id);if(!table)return fail(res,404,'Mesa nao encontrada');db.prepare('INSERT INTO table_qr_overrides(table_id,show_menu,show_prices,show_items,show_total,allow_orders,allow_calls,updated_by) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(table_id) DO UPDATE SET show_menu=excluded.show_menu,show_prices=excluded.show_prices,show_items=excluded.show_items,show_total=excluded.show_total,allow_orders=excluded.allow_orders,allow_calls=excluded.allow_calls,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP').run(table.id,...values,user.id);}else if(input.resetTableId)db.prepare('DELETE FROM table_qr_overrides WHERE table_id=?').run(Number(input.resetTableId));return send(res,200,{ok:true,qrMode:mode});
           }
           if(req.method==='POST'&&sub==='/products') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);
@@ -507,7 +548,7 @@ const server=createServer(async(req,res)=>{
       return fail(res,404,'Rota não encontrada');
     }
     if(req.method==='GET') {
-      const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|equipe|gestao)$/.test(path);
+      const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|cartao\/[^/]+|equipe|gestao)$/.test(path);
       const requested=decodeURIComponent(path==='/'||appRoute?'/index.html':path),file=resolve(root,'.'+requested);
       if(!file.startsWith(root+sep)&&file!==root) return fail(res,403,'Acesso negado');
       try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache'});return res.end(data); }

@@ -109,6 +109,20 @@ CREATE TABLE IF NOT EXISTS tab_transfers (
   from_table_id INTEGER NOT NULL REFERENCES dining_tables(id), to_table_id INTEGER NOT NULL REFERENCES dining_tables(id),
   actor_id INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS physical_cards (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+  code TEXT NOT NULL, token TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1, assigned_tab_id INTEGER REFERENCES tabs(id),
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(restaurant_id,code)
+);
+CREATE TABLE IF NOT EXISTS physical_card_assignments (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+  card_id INTEGER NOT NULL REFERENCES physical_cards(id), tab_id INTEGER NOT NULL REFERENCES tabs(id),
+  table_id INTEGER NOT NULL REFERENCES dining_tables(id), assigned_by INTEGER NOT NULL REFERENCES users(id),
+  assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, released_by INTEGER REFERENCES users(id),
+  released_at TEXT, release_reason TEXT NOT NULL DEFAULT ''
+);
 CREATE INDEX IF NOT EXISTS idx_tabs_restaurant_status ON tabs(restaurant_id,status);
 CREATE INDEX IF NOT EXISTS idx_orders_tab_created ON orders(tab_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_calls_status ON service_calls(restaurant_id,status,created_at);
@@ -125,6 +139,8 @@ if(!userRoleSql.includes("'cashier'")) {
   db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY,restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),username TEXT NOT NULL,display_name TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen','cashier')),pin_salt TEXT NOT NULL,pin_hash TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,UNIQUE(restaurant_id,username)); INSERT INTO users SELECT * FROM users_legacy; DROP TABLE users_legacy; COMMIT; PRAGMA legacy_alter_table=OFF; PRAGMA foreign_keys=ON;");
 }
 db.prepare('INSERT OR IGNORE INTO restaurant_qr_settings(restaurant_id) SELECT id FROM restaurants').run();
+const qrSettingColumns=db.prepare('PRAGMA table_info(restaurant_qr_settings)').all();
+if(!qrSettingColumns.some(column=>column.name==='qr_mode'))db.exec("ALTER TABLE restaurant_qr_settings ADD COLUMN qr_mode TEXT NOT NULL DEFAULT 'table' CHECK(qr_mode IN ('table','cards'))");
 if(!tabColumns.some(column=>column.name==='customer_token'))db.exec('ALTER TABLE tabs ADD COLUMN customer_token TEXT');
 if(!tabColumns.some(column=>column.name==='customer_access_code'))db.exec('ALTER TABLE tabs ADD COLUMN customer_access_code TEXT');
 if(!tabColumns.some(column=>column.name==='customer_code_required'))db.exec('ALTER TABLE tabs ADD COLUMN customer_code_required INTEGER NOT NULL DEFAULT 0');
@@ -237,7 +253,7 @@ export function restaurantBySlug(slug) {
 export function safeRestaurantState(restaurantId) {
   const restaurant = db.prepare('SELECT id,slug,name,logo_url,primary_color,accent_color,currency FROM restaurants WHERE id=?').get(restaurantId);
   const tables = db.prepare('SELECT * FROM dining_tables WHERE restaurant_id=? AND active=1 ORDER BY number').all(restaurantId);
-  const qrSettings=db.prepare('SELECT show_menu,show_prices,show_items,show_total,allow_orders,allow_calls FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurantId);
+  const qrSettings=db.prepare('SELECT show_menu,show_prices,show_items,show_total,allow_orders,allow_calls,qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurantId);
   for(const table of tables)table.qrOverride=db.prepare('SELECT show_menu,show_prices,show_items,show_total,allow_orders,allow_calls FROM table_qr_overrides WHERE table_id=?').get(table.id)||null;
   const tabs = db.prepare(`SELECT t.*, d.number AS table_number, d.area, u.display_name AS opened_by_name
     FROM tabs t JOIN dining_tables d ON d.id=t.table_id LEFT JOIN users u ON u.id=t.opened_by
@@ -263,5 +279,9 @@ export function safeRestaurantState(restaurantId) {
     FROM table_arrivals a JOIN tabs t ON t.id=a.tab_id JOIN dining_tables d ON d.id=t.table_id
     LEFT JOIN users u ON u.id=a.closed_by WHERE a.restaurant_id=? AND a.status='open' ORDER BY a.arrived_at,a.id`).all(restaurantId);
   const staff = db.prepare('SELECT id,username,display_name,role,active FROM users WHERE restaurant_id=? ORDER BY id').all(restaurantId);
-  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings};
+  const cards=db.prepare(`SELECT c.id,c.code,c.label,c.active,c.assigned_tab_id,c.created_at,
+    t.code AS tab_code,t.table_id,d.number AS table_number FROM physical_cards c
+    LEFT JOIN tabs t ON t.id=c.assigned_tab_id LEFT JOIN dining_tables d ON d.id=t.table_id
+    WHERE c.restaurant_id=? ORDER BY c.id`).all(restaurantId);
+  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings,cards};
 }
