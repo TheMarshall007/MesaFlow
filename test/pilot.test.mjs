@@ -229,7 +229,7 @@ test('cartao de chamado oferece lancamento e consulta da comanda vinculada',asyn
   const staff=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),call=staff.data.calls.find(item=>item.id===opened.data.id);
   assert.equal(call.tab_id,tab.data.id);assert.ok(staff.data.orders.some(item=>item.tab_code===tab.data.code&&item.items.some(line=>line.productId===product.id)));
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(app,/c\.status==='claimed'&&tab\?\.status==='open'\?`<button class="button small" data-call-order=/);assert.match(app,/data-call-tab="\$\{c\.id\}"/);assert.match(app,/function showCallTab\(/);assert.match(app,/showStaffOrder\(d,Number\(b\.dataset\.callOrder\)\)/);
+  assert.match(app,/c\.status==='claimed'&&tab\?\.status==='open'\?`<button class="button small" data-call-order=/);assert.match(app,/data-call-tab="\$\{c\.tab_id\}"/);assert.match(app,/function showCallTab\(/);assert.match(app,/showStaffOrder\(d,Number\(b\.dataset\.callOrder\)\)/);
 });
 
 test('cozinha atualiza estados e lancamento por atendente usa categorias e busca',async()=>{
@@ -238,4 +238,16 @@ test('cozinha atualiza estados e lancamento por atendente usa categorias e busca
   for(const status of ['preparing','ready','served']){const update=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status}});assert.equal(update.response.status,200);}
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(app,/function renderKitchen\(d\)[\s\S]*?bindStaff\(d\)/);assert.match(app,/data-order-search/);assert.match(app,/data-categories-toggle="open"/);assert.match(app,/data-categories-toggle="close"/);assert.match(app,/data-order-category/);assert.match(css,/\.staff-order-category/);assert.match(css,/\.call-button\.is-active\{box-shadow:/);
+});
+
+test('historico gerencial preserva comandas separadas, horarios e consulta por mesa',async()=>{
+  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),products=state.data.products.filter(item=>item.kind==='menu'),first=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:6,label:'Primeiro atendimento'}}),second=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:6,label:'Segundo atendimento'}});
+  const firstOrder=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:first.data.id,items:[{productId:products[0].id,quantity:1}]}}),secondOrder=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:second.data.id,items:[{productId:products[1].id,quantity:2}]}});
+  assert.equal(firstOrder.response.status,201);assert.equal(secondOrder.response.status,201);
+  await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:first.data.id,status:'closed'}});
+  let updated=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});const closed=updated.data.tabs.find(item=>item.id===first.data.id),open=updated.data.tabs.find(item=>item.id===second.data.id);
+  assert.ok(closed.opened_at);assert.ok(closed.closed_at);assert.equal(open.closed_at,null);assert.notEqual(first.data.id,second.data.id);
+  assert.ok(updated.data.orders.find(item=>item.id===firstOrder.data.orderId).items.some(item=>item.productId===products[0].id));assert.ok(updated.data.orders.find(item=>item.id===secondOrder.data.orderId).items.some(item=>item.productId===products[1].id));
+  await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:first.data.id,status:'open'}});updated=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.ok(updated.data.tabs.find(item=>item.id===first.data.id).closed_at);
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');assert.match(app,/data-tab-search/);assert.match(app,/data-tab-details/);assert.match(app,/function showCallTab\(data,tabId\)/);assert.match(app,/fmtDateTime\(tab\.opened_at\)/);assert.match(app,/Último encerramento/);
 });

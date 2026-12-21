@@ -352,7 +352,7 @@ const server=createServer(async(req,res)=>{
           if(req.method==='PATCH'&&sub==='/tab') {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=?').get(Number(input.id),restaurant.id);
             if(!tab)return fail(res,404,'Comanda não encontrada'); if(input.status==='closed') db.prepare("UPDATE tabs SET status='closed',closed_at=CURRENT_TIMESTAMP WHERE id=?").run(tab.id);
-            if(input.status==='open') {db.prepare("UPDATE tabs SET status='open',closed_at=NULL WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
+            if(input.status==='open') {db.prepare("UPDATE tabs SET status='open' WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/products') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);
