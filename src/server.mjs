@@ -247,17 +247,23 @@ const server=createServer(async(req,res)=>{
       if(tableEntry) {
         const restaurant=restaurantBySlug(tableEntry[1]);if(!restaurant)return fail(res,404,'Restaurante não encontrado');
         const table=db.prepare('SELECT id,number,area FROM dining_tables WHERE restaurant_id=? AND table_token=? AND active=1').get(restaurant.id,tableEntry[2]);if(!table)return fail(res,404,'QR da mesa não encontrado');
-        const activeTabs=db.prepare("SELECT id,customer_token,customer_access_code,customer_code_required FROM tabs WHERE restaurant_id=? AND table_id=? AND status='open' ORDER BY opened_at,id").all(restaurant.id,table.id);
-        const publicRestaurant={slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color};
         if(req.method==='GET'&&!tableEntry[3]) {
-          if(!activeTabs.length)return send(res,200,{state:'empty',restaurant:publicRestaurant,table:{number:table.number,area:table.area}});
-          if(activeTabs.length===1&&!activeTabs[0].customer_code_required)return send(res,200,{state:'ready',customerToken:activeTabs[0].customer_token});
-          return send(res,200,{state:'choose',restaurant:publicRestaurant,table:{number:table.number,area:table.area}});
-        }
-        if(req.method==='POST'&&tableEntry[3]==='resolve') {
-          const input=await body(req),code=String(input.code??'').trim().toUpperCase();
-          const match=activeTabs.find(tab=>tab.customer_access_code===code);if(!match)return fail(res,404,'Código da comanda inválido ou encerrado');
-          return send(res,200,{customerToken:match.customer_token});
+          db.exec('BEGIN IMMEDIATE');
+          try {
+            let activeTab=db.prepare("SELECT id,customer_token FROM tabs WHERE restaurant_id=? AND table_id=? AND status='open' ORDER BY opened_at DESC,id DESC LIMIT 1").get(restaurant.id,table.id);
+            if(!activeTab) {
+              let code;
+              do { code=`${restaurant.slug.slice(0,3).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`; }
+              while(db.prepare('SELECT 1 FROM tabs WHERE code=?').get(code));
+              const created=db.prepare("INSERT INTO tabs(restaurant_id,table_id,code,customer_token,customer_access_code,label,opened_by) VALUES (?,?,?,?,?,?,NULL)")
+                .run(restaurant.id,table.id,code,randomBytes(32).toString('base64url'),makeCustomerAccessCode(),`Mesa ${table.number}`);
+              activeTab=db.prepare('SELECT id,customer_token FROM tabs WHERE id=?').get(Number(created.lastInsertRowid));
+            }
+            const arrival=db.prepare("INSERT OR IGNORE INTO table_arrivals(restaurant_id,tab_id) VALUES (?,?)").run(restaurant.id,activeTab.id);
+            db.exec('COMMIT');
+            if(arrival.changes)publishCallChange(restaurant.id,activeTab.id);
+            return send(res,200,{state:'ready',customerToken:activeTab.customer_token});
+          } catch(error) { db.exec('ROLLBACK'); throw error; }
         }
         return fail(res,405,'Método não permitido');
       }
@@ -277,6 +283,7 @@ const server=createServer(async(req,res)=>{
         }
         if(req.method==='POST'&&m[3]==='orders') {
           const input=await body(req),id=addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'guest'});
+          db.prepare("UPDATE table_arrivals SET status='done',close_reason='order_placed',closed_at=CURRENT_TIMESTAMP WHERE tab_id=? AND status='open'").run(tab.id);
           publishOrderChange(restaurant.id,tab.id);const fresh=lookupTab(m[1],m[2]); return send(res,201,{orderId:id,...customerView(restaurant,fresh.tab)});
         }
         if(req.method==='POST'&&m[3]==='calls') {
@@ -325,7 +332,7 @@ const server=createServer(async(req,res)=>{
             applyActivePromotionsToOpenTabs(restaurant.id);
             const state=safeRestaurantState(restaurant.id),currentUser={id:user.id,name:user.display_name,role:user.role};
             if(user.role==='manager')return send(res,200,{...state,currentUser});
-            if(user.role==='server')return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs:state.tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders:state.orders,calls:state.calls,currentUser});
+            if(user.role==='server')return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs:state.tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders:state.orders,calls:state.calls,arrivals:state.arrivals,currentUser});
             return send(res,200,{restaurant:state.restaurant,orders:state.orders,currentUser});
           }
           if(req.method==='POST'&&sub==='/tabs') {
@@ -378,10 +385,17 @@ const server=createServer(async(req,res)=>{
             if(!call)return fail(res,404,'Chamada não encontrada'); db.prepare(`UPDATE service_calls SET status=?,claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
               .run(action==='done'?'done':'claimed',user.id,callId); publishCallChange(restaurant.id,call.tab_id);return send(res,200,{ok:true});
           }
+          if(req.method==='PATCH'&&(m=sub.match(/^\/arrivals\/(\d+)\/done$/))) {
+            if(user.role==='kitchen')return fail(res,403,'A cozinha não gerencia chegadas');
+            const arrival=db.prepare("SELECT id,tab_id FROM table_arrivals WHERE id=? AND restaurant_id=? AND status='open'").get(Number(m[1]),restaurant.id);
+            if(!arrival)return fail(res,404,'Chegada não encontrada ou já atendida');
+            db.prepare("UPDATE table_arrivals SET status='done',close_reason='staff_acknowledged',closed_by=?,closed_at=CURRENT_TIMESTAMP WHERE id=?").run(user.id,arrival.id);
+            publishCallChange(restaurant.id,arrival.tab_id);return send(res,200,{ok:true});
+          }
           if(req.method==='PATCH'&&sub==='/tab') {
             if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE id=? AND restaurant_id=?').get(Number(input.id),restaurant.id);
             if(!tab)return fail(res,404,'Comanda não encontrada'); if(input.status==='closed') db.prepare("UPDATE tabs SET status='closed',closed_at=CURRENT_TIMESTAMP WHERE id=?").run(tab.id);
-            if(input.status==='open') {if(tab.status==='closed')db.prepare("UPDATE tabs SET status='open',customer_token=?,customer_access_code=?,customer_code_required=1 WHERE id=?").run(randomBytes(32).toString('base64url'),makeCustomerAccessCode(),tab.id);else db.prepare("UPDATE tabs SET status='open' WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
+            if(input.status==='open') {if(tab.status==='closed')db.prepare("UPDATE tabs SET status='open',customer_token=?,customer_access_code=?,customer_code_required=0 WHERE id=?").run(randomBytes(32).toString('base64url'),makeCustomerAccessCode(),tab.id);else db.prepare("UPDATE tabs SET status='open' WHERE id=?").run(tab.id);applyActivePromotionsToOpenTabs(restaurant.id,user.id);} return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/products') {
             if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);

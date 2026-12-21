@@ -81,6 +81,13 @@ CREATE TABLE IF NOT EXISTS service_calls (
   claimed_by INTEGER REFERENCES users(id), status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','claimed','done')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS table_arrivals (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), tab_id INTEGER NOT NULL REFERENCES tabs(id),
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','done')),
+  close_reason TEXT NOT NULL DEFAULT '', closed_by INTEGER REFERENCES users(id),
+  arrived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, closed_at TEXT,
+  UNIQUE(tab_id)
+);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL
@@ -225,6 +232,10 @@ export function safeRestaurantState(restaurantId) {
     a.display_name AS assigned_name,u.display_name AS claimed_name FROM service_calls c JOIN tabs t ON t.id=c.tab_id
     JOIN dining_tables d ON d.id=t.table_id LEFT JOIN users a ON a.id=c.assigned_user_id LEFT JOIN users u ON u.id=c.claimed_by
     WHERE c.restaurant_id=? ORDER BY CASE c.status WHEN 'open' THEN 0 WHEN 'claimed' THEN 1 ELSE 2 END,c.created_at DESC`).all(restaurantId);
+  const arrivals = db.prepare(`SELECT a.id,a.status,a.close_reason,a.arrived_at,a.closed_at,t.id AS tab_id,t.code AS tab_code,
+    t.label,d.number AS table_number,u.display_name AS closed_by_name
+    FROM table_arrivals a JOIN tabs t ON t.id=a.tab_id JOIN dining_tables d ON d.id=t.table_id
+    LEFT JOIN users u ON u.id=a.closed_by WHERE a.restaurant_id=? AND a.status='open' ORDER BY a.arrived_at,a.id`).all(restaurantId);
   const staff = db.prepare('SELECT id,username,display_name,role,active FROM users WHERE restaurant_id=? ORDER BY id').all(restaurantId);
-  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,staff};
+  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff};
 }

@@ -13,8 +13,8 @@ Protótipo web local para comandas e operação de restaurantes de sushi. O pilo
 
 ## Fluxos disponíveis
 
-- Cliente abre cardápio sem conta, pede itens com opções/observações, acompanha estados e total estimado, vê promoções e chama atendimento.
-- Garçom abre várias comandas por mesa, entrega o código de acesso da comanda quando necessário, lança pedido, corrige por cancelamento e fecha a comanda. QR fixo da mesa abre automaticamente uma única comanda ativa; com várias, ou quando uma fechada foi reaberta, o cliente informa o código aleatório de oito caracteres. Festival é cobrado por pessoa.
+- Cliente abre cardápio sem conta pelo QR da mesa. O primeiro acesso cria uma comanda vazia e os próximos escaneamentos entram na mesma comanda ativa, sem código manual. Pode pedir festival, enviar pedidos, acompanhar o total estimado e chamar atendimento.
+- Garçom consulta a fila de chegadas iniciadas pelo QR, lança pedidos, corrige por cancelamento e fecha comandas. Ao reabrir, o sistema troca o token antigo; o QR fixo passa a apontar para a sessão ativa. Festival é cobrado por pessoa.
 - No histórico, “Ver comanda” serve para consultar pedidos e horários sem reabrir. Reabrir fica reservado a correções excepcionais; isso invalida o acesso antigo e exige o novo código mostrado à equipe, para não conectar clientes que escaneiem o QR fixo por engano.
 - Gerente configura produtos, marca, mesas, equipe e promoções por horário, data e dias da semana. Promoções podem ser pausadas/reativadas.
 - Cardápio inicial traz fotos ilustrativas locais; o gerente pode substituir cada imagem por JPEG, PNG ou WebP (até 8 MB). O sistema converte uploads para WebP. Fontes e créditos das imagens estão em `public/images/products/PHOTO_CREDITS.md`.
