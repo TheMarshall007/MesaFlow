@@ -27,7 +27,7 @@ test('QR usa token privado por comanda e rejeita código interno ou token adulte
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});
   const first=state.data.tabs.find(tab=>tab.code==='KOI-101'),second=state.data.tabs.find(tab=>tab.code==='KOI-D01');
   assert.ok(first.customer_token);assert.ok(second.customer_token);assert.notEqual(first.customer_token,first.code);assert.notEqual(first.customer_token,second.customer_token);
-  const valid=await request(`/api/public/koi-sushi/tab/${first.customer_token}`);assert.equal(valid.response.status,200);assert.equal(valid.data.tab.code,first.code);
+  const valid=await request(`/api/public/koi-sushi/tab/${first.customer_token}`);assert.equal(valid.response.status,200);assert.equal(valid.data.tab.code,first.code);assert.equal(valid.data.tab.customer_token,undefined);
   const internalCode=await request('/api/public/koi-sushi/tab/KOI-101');assert.equal(internalCode.response.status,404);
   const swapped=await request(`/api/public/koi-sushi/tab/${first.customer_token.slice(0,-1)}${first.customer_token.endsWith('A')?'B':'A'}`);assert.equal(swapped.response.status,404);
   const other=await request(`/api/public/koi-sushi/tab/${second.customer_token}`);assert.equal(other.response.status,200);assert.notEqual(other.data.tab.id,valid.data.tab.id);
