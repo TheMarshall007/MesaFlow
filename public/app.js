@@ -29,9 +29,11 @@ function applyUniversalModalLayout(dialog){
   }else header.classList.add('modal-header');
   const last=card.lastElementChild;
   let footer=last&&(last.tagName==='FOOTER'||last.matches('.row-actions,.product-editor-actions,button.button'))?last:null;
+  const pinned=document.createElement('div');pinned.className='modal-pinned';
   const body=document.createElement('div');body.className='modal-body';
   let child=header.nextSibling;
-  while(child&&child!==footer){const next=child.nextSibling;body.append(child);child=next;}
+  while(child&&child!==footer){const next=child.nextSibling;if(child.nodeType===Node.ELEMENT_NODE&&child.hasAttribute('data-modal-pinned'))pinned.append(child);else body.append(child);child=next;}
+  if(pinned.childNodes.length)card.insertBefore(pinned,footer);
   if(body.childNodes.length)card.insertBefore(body,footer);
   if(footer)footer.classList.add('modal-footer');
 }
