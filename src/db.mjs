@@ -127,6 +127,11 @@ CREATE TABLE IF NOT EXISTS staff_invites (
   purpose TEXT NOT NULL DEFAULT 'activate', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
   consumed_at INTEGER, revoked_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS staff_audit_events (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  actor_id INTEGER REFERENCES users(id), subject_user_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS restaurant_qr_settings (
   restaurant_id INTEGER PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
   show_menu INTEGER NOT NULL DEFAULT 1, show_prices INTEGER NOT NULL DEFAULT 1,
