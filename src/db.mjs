@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
 );
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
-  username TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen','cashier')),
+  username TEXT NOT NULL, display_name TEXT NOT NULL, full_name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen','cashier')),
   pin_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, permissions_json TEXT,
   UNIQUE(restaurant_id, username)
 );
@@ -180,7 +180,8 @@ if(!userRoleSql.includes("'cashier'")) {
 }
 const userColumns=db.prepare('PRAGMA table_info(users)').all();
 if(!userColumns.some(column=>column.name==='permissions_json'))db.exec('ALTER TABLE users ADD COLUMN permissions_json TEXT');
-for(const [name,definition] of [['role_id','INTEGER REFERENCES staff_roles(id)'],['additional_permissions_json',"TEXT NOT NULL DEFAULT '[]'"],['password_salt','TEXT'],['password_hash','TEXT'],['credential_ready','INTEGER NOT NULL DEFAULT 0'],['invite_required','INTEGER NOT NULL DEFAULT 0']])if(!userColumns.some(column=>column.name===name))db.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+for(const [name,definition] of [['role_id','INTEGER REFERENCES staff_roles(id)'],['additional_permissions_json',"TEXT NOT NULL DEFAULT '[]'"],['password_salt','TEXT'],['password_hash','TEXT'],['credential_ready','INTEGER NOT NULL DEFAULT 0'],['invite_required','INTEGER NOT NULL DEFAULT 0'],['full_name',"TEXT NOT NULL DEFAULT ''"]])if(!userColumns.some(column=>column.name===name))db.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+db.exec("UPDATE users SET full_name=display_name WHERE full_name='' OR full_name IS NULL");
 const sessionColumns=db.prepare('PRAGMA table_info(sessions)').all();if(!sessionColumns.some(column=>column.name==='device_id'))db.exec('ALTER TABLE sessions ADD COLUMN device_id INTEGER');
 db.exec('DELETE FROM sessions WHERE device_id IS NULL');
 const cardColumns=db.prepare('PRAGMA table_info(physical_cards)').all();
