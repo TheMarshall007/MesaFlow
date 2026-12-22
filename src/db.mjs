@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
   username TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen','cashier')),
-  pin_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+  pin_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, permissions_json TEXT,
   UNIQUE(restaurant_id, username)
 );
 CREATE TABLE IF NOT EXISTS dining_tables (
@@ -138,6 +138,8 @@ if(!userRoleSql.includes("'cashier'")) {
   db.exec('PRAGMA foreign_keys=OFF; PRAGMA legacy_alter_table=ON; BEGIN IMMEDIATE; ALTER TABLE users RENAME TO users_legacy;');
   db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY,restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),username TEXT NOT NULL,display_name TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('manager','server','kitchen','cashier')),pin_salt TEXT NOT NULL,pin_hash TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,UNIQUE(restaurant_id,username)); INSERT INTO users SELECT * FROM users_legacy; DROP TABLE users_legacy; COMMIT; PRAGMA legacy_alter_table=OFF; PRAGMA foreign_keys=ON;");
 }
+const userColumns=db.prepare('PRAGMA table_info(users)').all();
+if(!userColumns.some(column=>column.name==='permissions_json'))db.exec('ALTER TABLE users ADD COLUMN permissions_json TEXT');
 db.prepare('INSERT OR IGNORE INTO restaurant_qr_settings(restaurant_id) SELECT id FROM restaurants').run();
 const qrSettingColumns=db.prepare('PRAGMA table_info(restaurant_qr_settings)').all();
 if(!qrSettingColumns.some(column=>column.name==='qr_mode'))db.exec("ALTER TABLE restaurant_qr_settings ADD COLUMN qr_mode TEXT NOT NULL DEFAULT 'table' CHECK(qr_mode IN ('table','cards'))");
@@ -278,7 +280,7 @@ export function safeRestaurantState(restaurantId) {
     t.label,d.number AS table_number,u.display_name AS closed_by_name
     FROM table_arrivals a JOIN tabs t ON t.id=a.tab_id JOIN dining_tables d ON d.id=t.table_id
     LEFT JOIN users u ON u.id=a.closed_by WHERE a.restaurant_id=? AND a.status='open' ORDER BY a.arrived_at,a.id`).all(restaurantId);
-  const staff = db.prepare('SELECT id,username,display_name,role,active FROM users WHERE restaurant_id=? ORDER BY id').all(restaurantId);
+  const staff = db.prepare('SELECT id,username,display_name,role,active,permissions_json FROM users WHERE restaurant_id=? ORDER BY id').all(restaurantId);
   const cards=db.prepare(`SELECT c.id,c.code,c.label,c.active,c.assigned_tab_id,c.created_at,
     t.code AS tab_code,t.table_id,d.number AS table_number FROM physical_cards c
     LEFT JOIN tabs t ON t.id=c.assigned_tab_id LEFT JOIN dining_tables d ON d.id=t.table_id
