@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS physical_cards (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
   code TEXT NOT NULL, token TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT '',
   active INTEGER NOT NULL DEFAULT 1, assigned_tab_id INTEGER REFERENCES tabs(id),
-  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, archived_at TEXT,
   UNIQUE(restaurant_id,code)
 );
 CREATE TABLE IF NOT EXISTS physical_card_assignments (
@@ -140,6 +140,8 @@ if(!userRoleSql.includes("'cashier'")) {
 }
 const userColumns=db.prepare('PRAGMA table_info(users)').all();
 if(!userColumns.some(column=>column.name==='permissions_json'))db.exec('ALTER TABLE users ADD COLUMN permissions_json TEXT');
+const cardColumns=db.prepare('PRAGMA table_info(physical_cards)').all();
+if(!cardColumns.some(column=>column.name==='archived_at'))db.exec('ALTER TABLE physical_cards ADD COLUMN archived_at TEXT');
 db.prepare('INSERT OR IGNORE INTO restaurant_qr_settings(restaurant_id) SELECT id FROM restaurants').run();
 const qrSettingColumns=db.prepare('PRAGMA table_info(restaurant_qr_settings)').all();
 if(!qrSettingColumns.some(column=>column.name==='qr_mode'))db.exec("ALTER TABLE restaurant_qr_settings ADD COLUMN qr_mode TEXT NOT NULL DEFAULT 'table' CHECK(qr_mode IN ('table','cards'))");
@@ -284,6 +286,6 @@ export function safeRestaurantState(restaurantId) {
   const cards=db.prepare(`SELECT c.id,c.code,c.label,c.active,c.assigned_tab_id,c.created_at,
     t.code AS tab_code,t.table_id,d.number AS table_number FROM physical_cards c
     LEFT JOIN tabs t ON t.id=c.assigned_tab_id LEFT JOIN dining_tables d ON d.id=t.table_id
-    WHERE c.restaurant_id=? ORDER BY c.id`).all(restaurantId);
+    WHERE c.restaurant_id=? AND c.archived_at IS NULL ORDER BY c.id`).all(restaurantId);
   return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings,cards};
 }
