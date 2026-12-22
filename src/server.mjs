@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import Busboy from 'busboy';
 import sharp from 'sharp';
-import { dataRoot, db, makeCustomerAccessCode, restaurantBySlug, safeRestaurantState, uploadRoot } from './db.mjs';
+import { dataRoot, db, makeCustomerAccessCode, restaurantBySlug, safeRestaurantState, staffPermissionCatalog, uploadRoot } from './db.mjs';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT ?? 4173);
@@ -15,21 +15,16 @@ const mime = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8
 const hash = value => createHash('sha256').update(value).digest('hex');
 const send = (res,status,data) => { res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data)); };
 const fail = (res,status,message) => send(res,status,{error:message});
-const staffPermissionKeys=['viewOpenTabs','viewClosedTabs','openTabs','transferTabs','finalizeTabs','combinedCharge','resolveCloseOrders'];
-const rolePermissions={
-  manager:Object.fromEntries(staffPermissionKeys.map(key=>[key,true])),
-  cashier:{viewOpenTabs:true,viewClosedTabs:true,openTabs:false,transferTabs:false,finalizeTabs:true,combinedCharge:true,resolveCloseOrders:true},
-  server:{viewOpenTabs:true,viewClosedTabs:false,openTabs:true,transferTabs:true,finalizeTabs:false,combinedCharge:false,resolveCloseOrders:false},
-  kitchen:{viewOpenTabs:false,viewClosedTabs:false,openTabs:false,transferTabs:false,finalizeTabs:false,combinedCharge:false,resolveCloseOrders:false}
-};
 function effectivePermissions(user){
-  if(user.role==='manager')return {...rolePermissions.manager};
-  const permissions={...rolePermissions[user.role]};let stored={};
-  try{stored=user.permissions_json?JSON.parse(user.permissions_json):{};}catch{}
-  for(const key of staffPermissionKeys)if(typeof stored[key]==='boolean')permissions[key]=stored[key];
+  const permissions=Object.fromEntries(Object.keys(staffPermissionCatalog).map(key=>[key,false]));
+  if(user.role==='manager')return Object.fromEntries(Object.keys(permissions).map(key=>[key,true]));
+  if(user.role_id)for(const row of db.prepare('SELECT permission_key FROM staff_role_permissions WHERE role_id=?').all(user.role_id))if(row.permission_key in permissions)permissions[row.permission_key]=true;
+  let stored=[];try{stored=JSON.parse(user.additional_permissions_json||'[]');}catch{}
+  if(Array.isArray(stored))for(const key of stored)if(key in permissions)permissions[key]=true;
   return permissions;
 }
 const can=(user,key)=>user.role==='manager'||effectivePermissions(user)[key]===true;
+const hasAdminAccess=user=>user.role==='manager'||['manageSettings','manageProducts','managePromotions','manageTables','manageTeam'].some(key=>effectivePermissions(user)[key]);
 async function body(req) {
   let raw=''; for await(const chunk of req) { raw += chunk; if(raw.length>128_000) throw Object.assign(new Error('Corpo muito grande'),{status:413}); }
   try { return raw ? JSON.parse(raw) : {}; } catch { throw Object.assign(new Error('JSON inválido'),{status:400}); }
@@ -64,9 +59,10 @@ async function uploadedProductImage(req) {
 function cookie(req,name) { return (req.headers.cookie??'').split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1); }
 function auth(req,restaurantId,roles=[]) {
   const token=cookie(req,'mesaflow_session'); if(!token) return null;
-  const session=db.prepare(`SELECT u.id,u.restaurant_id,u.username,u.display_name,u.role,u.active,u.permissions_json,s.expires_at FROM sessions s
+  const session=db.prepare(`SELECT u.id,u.restaurant_id,u.username,u.display_name,u.role,u.role_id,u.active,u.permissions_json,u.additional_permissions_json,s.device_id,s.expires_at FROM sessions s
     JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`).get(hash(decodeURIComponent(token)));
   if(!session||session.expires_at<Date.now()||session.restaurant_id!==restaurantId||!session.active) return null;
+  if(session.device_id&&!db.prepare('SELECT 1 FROM staff_devices WHERE id=? AND user_id=? AND restaurant_id=? AND active=1').get(session.device_id,session.id,restaurantId))return null;
   if(roles.length&&!roles.includes(session.role)) return null;
   return session;
 }
@@ -212,13 +208,13 @@ const callStreams=new Map(),customerCallStreams=new Map();
 function publishCallChange(restaurantId,tabId) {
   for(const stream of callStreams.get(restaurantId)??[]) {
     const user=auth(stream.req,restaurantId);if(!user) { stream.res.end(); continue; }
-    if(user.role!=='kitchen')stream.res.write('event: calls_changed\ndata: {}\n\n');
+    if(can(user,'viewCalls'))stream.res.write('event: calls_changed\ndata: {}\n\n');
   }
   for(const stream of customerCallStreams.get(tabId)??[])stream.res.write('event: call_changed\ndata: {}\n\n');
 }
 function publishOrderChange(restaurantId,tabId) {
   for(const stream of callStreams.get(restaurantId)??[]) {
-    if(!auth(stream.req,restaurantId,['server','manager','kitchen'])) { stream.res.end(); continue; }
+    const user=auth(stream.req,restaurantId);if(!user||!can(user,'viewOrders')) { stream.res.end(); continue; }
     stream.res.write('event: orders_changed\ndata: {}\n\n');
   }
   for(const stream of customerCallStreams.get(tabId)??[])stream.res.write('event: orders_changed\ndata: {}\n\n');
@@ -234,11 +230,12 @@ function openCustomerCallStream(req,res,tab) {
 function openCallStream(req,res,restaurant) {
   const user=requireStaff(req,res,restaurant);
   if(!user)return true;
+  if(!can(user,'viewCalls')&&!can(user,'viewOrders')){fail(res,403,'Sem permissão para atualizações da equipe');return true;}
   res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
   res.write('event: ready\ndata: {}\n\n');
   const stream={req,res},streams=callStreams.get(restaurant.id)??new Set();streams.add(stream);callStreams.set(restaurant.id,streams);
   const heartbeat=setInterval(()=>{
-    if(!auth(req,restaurant.id,['server','manager','kitchen'])) { res.end(); return; }
+    if(!auth(req,restaurant.id)) { res.end(); return; }
     res.write(': keep-alive\n\n');
   },25_000);heartbeat.unref();
   res.on('close',()=>{clearInterval(heartbeat);streams.delete(stream);if(!streams.size)callStreams.delete(restaurant.id);});
@@ -349,24 +346,49 @@ const server=createServer(async(req,res)=>{
           return send(res,200,customerView(restaurant,lookupTab(m[1],m[2]).tab));
         }
       }
-      m=path.match(/^\/api\/restaurants\/([^/]+)\/(login|logout|staff(?:\/.*)?)$/);
+      m=path.match(/^\/api\/restaurants\/([^/]+)\/(login|logout|invite(?:\/.*)?|staff(?:\/.*)?)$/);
       if(m) {
         const restaurant=restaurantBySlug(m[1]); if(!restaurant) return fail(res,404,'Restaurante não encontrado');
         if(req.method==='GET'&&m[2]==='staff/events') return openCallStream(req,res,restaurant);
-        if(m[2]==='login' &&req.method==='POST') {
+                if(m[2]==='login' &&req.method==='POST') {
           const input=await body(req),user=db.prepare('SELECT * FROM users WHERE restaurant_id=? AND username=? AND active=1').get(restaurant.id,String(input.username??''));
-          if(!user||!/^\d{4,12}$/.test(String(input.pin??''))) return fail(res,401,'Usuário ou PIN incorreto');
-          const expected=Buffer.from(user.pin_hash,'hex'),actual=scryptSync(String(input.pin),user.pin_salt,64);
-          if(expected.length!==actual.length||!timingSafeEqual(expected,actual)) return fail(res,401,'Usuário ou PIN incorreto');
-          const token=randomBytes(32).toString('base64url'); db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)').run(hash(token),user.id,Date.now()+12*60*60*1000);
-          res.writeHead(200,{'content-type':'application/json; charset=utf-8','set-cookie':`mesaflow_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200`,'cache-control':'no-store'});
+          if(!user)return fail(res,401,'Usuário ou senha incorretos');if(user.invite_required&&!user.credential_ready)return fail(res,403,'Ative o convite emitido pela gerência');
+          const supplied=String(user.credential_ready?input.password:(input.pin??input.password??''));
+          if(user.credential_ready&&supplied.length<10||!user.credential_ready&&!/^\d{4,12}$/.test(supplied))return fail(res,401,'Usuário ou senha incorretos');
+          const expected=Buffer.from(user.credential_ready?user.password_hash:user.pin_hash,'hex'),actual=scryptSync(supplied,user.credential_ready?user.password_salt:user.pin_salt,64);
+          if(!expected.length||expected.length!==actual.length||!timingSafeEqual(expected,actual))return fail(res,401,'Usuário ou senha incorretos');
+          const deviceCookie=cookie(req,'mesaflow_device'),device=db.prepare('SELECT * FROM staff_devices WHERE user_id=? AND restaurant_id=? AND active=1').get(user.id,restaurant.id);
+          let deviceId,deviceToken=deviceCookie?decodeURIComponent(deviceCookie):null;
+          if(device&&(!deviceToken||hash(deviceToken)!==device.token_hash))return fail(res,403,'Acesso em um novo dispositivo exige convite da gerência');
+          if(device)deviceId=device.id;else {deviceToken=randomBytes(32).toString('base64url');deviceId=Number(db.prepare('INSERT INTO staff_devices(restaurant_id,user_id,token_hash,label) VALUES (?,?,?,?)').run(restaurant.id,user.id,hash(deviceToken),String(input.deviceLabel??'Dispositivo').slice(0,80)).lastInsertRowid);}
+          const token=randomBytes(32).toString('base64url'),maxAge=30*24*60*60,deviceAge=365*24*60*60,secure=req.socket.encrypted||req.headers['x-forwarded-proto']==='https'?' Secure;':'';
+          db.prepare('INSERT INTO sessions(token_hash,user_id,device_id,expires_at) VALUES (?,?,?,?)').run(hash(token),user.id,deviceId,Date.now()+maxAge*1000);
+          db.prepare('UPDATE staff_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=?').run(deviceId);
+          res.writeHead(200,{'content-type':'application/json; charset=utf-8','set-cookie':[`mesaflow_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge};${secure}`,`mesaflow_device=${encodeURIComponent(deviceToken)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${deviceAge};${secure}`],'cache-control':'no-store'});
           return res.end(JSON.stringify({user:{id:user.id,name:user.display_name,role:user.role},restaurant:{name:restaurant.name,slug:restaurant.slug}}));
         }
+        if(m[2]==='invite/inspect'&&req.method==='GET') {
+          const token=new URL(req.url,`http://${req.headers.host||'localhost'}`).searchParams.get('token')||'',invite=db.prepare(`SELECT i.user_id,u.username,u.display_name FROM staff_invites i JOIN users u ON u.id=i.user_id WHERE i.token_hash=? AND i.restaurant_id=? AND i.consumed_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>? AND u.active=1`).get(hash(token),restaurant.id,Date.now());
+          return invite?send(res,200,{username:invite.username,name:invite.display_name}):fail(res,410,'Convite inválido, usado ou expirado');
+        }
+        if(m[2]==='invite/accept'&&req.method==='POST') {
+          const input=await body(req),token=String(input.token??''),password=String(input.password??'');if(password.length<10||password.length>200)return fail(res,400,'Crie uma senha com pelo menos 10 caracteres');
+          db.exec('BEGIN IMMEDIATE');try {
+            const invite=db.prepare(`SELECT i.*,u.username,u.display_name,u.role FROM staff_invites i JOIN users u ON u.id=i.user_id WHERE i.token_hash=? AND i.restaurant_id=? AND i.consumed_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>? AND u.active=1`).get(hash(token),restaurant.id,Date.now());
+            if(!invite){db.exec('ROLLBACK');return fail(res,410,'Convite inválido, usado ou expirado');}
+            const salt=randomBytes(16).toString('hex'),credential=scryptSync(password,salt,64).toString('hex'),deviceToken=randomBytes(32).toString('base64url'),deviceId=Number(db.prepare('INSERT INTO staff_devices(restaurant_id,user_id,token_hash,label) VALUES (?,?,?,?)').run(restaurant.id,invite.user_id,hash(deviceToken),String(input.deviceLabel??'Dispositivo').slice(0,80)).lastInsertRowid),sessionToken=randomBytes(32).toString('base64url'),maxAge=30*24*60*60,deviceAge=365*24*60*60;
+            db.prepare('UPDATE users SET password_salt=?,password_hash=?,credential_ready=1,invite_required=0 WHERE id=?').run(salt,credential,invite.user_id);db.prepare('UPDATE staff_invites SET consumed_at=? WHERE token_hash=?').run(Date.now(),invite.token_hash);db.prepare('UPDATE staff_invites SET revoked_at=? WHERE user_id=? AND token_hash!=? AND consumed_at IS NULL AND revoked_at IS NULL').run(Date.now(),invite.user_id,invite.token_hash);db.prepare('INSERT INTO sessions(token_hash,user_id,device_id,expires_at) VALUES (?,?,?,?)').run(hash(sessionToken),invite.user_id,deviceId,Date.now()+maxAge*1000);db.exec('COMMIT');
+            const secure=req.socket.encrypted||req.headers['x-forwarded-proto']==='https'?' Secure;':'';res.writeHead(200,{'content-type':'application/json; charset=utf-8','set-cookie':[`mesaflow_session=${encodeURIComponent(sessionToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge};${secure}`,`mesaflow_device=${encodeURIComponent(deviceToken)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${deviceAge};${secure}`],'cache-control':'no-store'});return res.end(JSON.stringify({user:{id:invite.user_id,name:invite.display_name,role:invite.role},restaurant:{name:restaurant.name,slug:restaurant.slug}}));
+          }catch(error){db.exec('ROLLBACK');throw error;}
+        }
         if(m[2]==='logout'&&req.method==='POST') { const token=cookie(req,'mesaflow_session'); if(token) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(decodeURIComponent(token)));res.writeHead(204,{'set-cookie':'mesaflow_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'});return res.end(); }
+
         if(m[2].startsWith('staff')) {
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
+          const requiredPermission=sub==='/qr-settings'||sub==='/brand'?'manageSettings':sub==='/products'||/^\/products\//.test(sub)?'manageProducts':sub==='/promotions'||/^\/promotions\//.test(sub)?'managePromotions':sub==='/users'||/^\/users\//.test(sub)||sub==='/roles'||/^\/roles\//.test(sub)||/^\/devices\//.test(sub)?'manageTeam':sub==='/tables'||/^\/cards\/\d+$/.test(sub)||/^\/cards\/\d+\/active$/.test(sub)||/^\/cards\/\d+\/qr\.svg$/.test(sub)||/^\/tables\/\d+\/qr\.svg$/.test(sub)?'manageTables':null;
+          if(requiredPermission&&!can(user,requiredPermission))return fail(res,403,'Sem permissão para esta função');
           if(req.method==='GET'&&(m=sub.match(/^\/tables\/(\d+)\/qr\.svg$/))) {
-            if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão');
+
             if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode==='cards')return fail(res,409,'Este restaurante usa cartões QR');
             const table=db.prepare('SELECT number,table_token FROM dining_tables WHERE restaurant_id=? AND id=? AND active=1').get(restaurant.id,Number(m[1]));if(!table)return fail(res,404,'Mesa não encontrada');
             const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');
@@ -376,7 +398,7 @@ const server=createServer(async(req,res)=>{
           }
           const cardQrMatch=sub.match(/^\/cards\/(\d+)\/qr\.svg$/);
           if(req.method==='GET'&&cardQrMatch) {
-            if(user.role==='kitchen')return fail(res,403,'Perfil sem permissão');
+
             if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Este restaurante usa QR fixo por mesa');
             const card=db.prepare('SELECT token,code,active,archived_at FROM physical_cards WHERE id=? AND restaurant_id=?').get(Number(cardQrMatch[1]),restaurant.id);if(!card||!card.active||card.archived_at)return fail(res,404,'Cartão nao encontrado');
             const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');const target=`${base}/r/${encodeURIComponent(restaurant.slug)}/cartao/${encodeURIComponent(card.token)}`;
@@ -384,17 +406,50 @@ const server=createServer(async(req,res)=>{
           }
           if(req.method==='GET'&&sub==='/state') {
             applyActivePromotionsToOpenTabs(restaurant.id);
-            const state=safeRestaurantState(restaurant.id),permissions=effectivePermissions(user),currentUser={id:user.id,name:user.display_name,role:user.role,permissions};
-            if(user.role==='manager')return send(res,200,{...state,currentUser,staff:state.staff.map(({permissions_json,...member})=>({...member,permissions:effectivePermissions({...member,permissions_json})}))});
-            if(['server','cashier'].includes(user.role)) {
-              const tabs=state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs),tabIds=new Set(tabs.map(tab=>tab.id));
-              const orders=state.orders.filter(order=>tabIds.has(order.tab_id));
-              return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders,calls:state.calls.filter(call=>tabIds.has(call.tab_id)),arrivals:state.arrivals.filter(arrival=>tabIds.has(arrival.tab_id)),qrSettings:state.qrSettings,cards:permissions.openTabs?state.cards:[],currentUser});
-            }
-            return send(res,200,{restaurant:state.restaurant,orders:state.orders.filter(order=>!['served','cancelled'].includes(order.status)),currentUser});
+            const state=safeRestaurantState(restaurant.id),permissions=effectivePermissions(user),currentUser={id:user.id,name:user.display_name,role:user.role,roleName:db.prepare('SELECT name FROM staff_roles WHERE id=?').get(user.role_id)?.name||user.role,permissions};
+            if(can(user,'manageTeam'))return send(res,200,{...state,currentUser,tables:permissions.viewOpenTabs||permissions.manageTables?state.tables:[],tabs:state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs),categories:permissions.manageProducts||permissions.managePromotions?state.categories:[],products:permissions.manageProducts||permissions.managePromotions?state.products:[],promotions:permissions.managePromotions?state.promotions:[],orders:permissions.kitchenQueue?state.orders.filter(order=>!['served','cancelled'].includes(order.status)):state.orders.filter(order=>state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs).some(tab=>tab.id===order.tab_id)),calls:permissions.viewCalls||permissions.manageCalls?state.calls:[],arrivals:permissions.viewArrivals||permissions.manageArrivals?state.arrivals:[],qrSettings:permissions.manageSettings?state.qrSettings:null,cards:permissions.openTabs?state.cards:[],staff:state.staff.map(({permissions_json,...member})=>{const full=db.prepare('SELECT u.role_id,u.additional_permissions_json,u.credential_ready,u.invite_required FROM users u WHERE u.id=?').get(member.id);return {...member,...full,credentialReady:Boolean(full.credential_ready),inviteRequired:Boolean(full.invite_required),additionalPermissions:JSON.parse(full.additional_permissions_json||'[]'),roleName:db.prepare('SELECT name FROM staff_roles WHERE id=?').get(full.role_id)?.name||member.role,permissions:effectivePermissions({...member,...full})};}),roles:db.prepare('SELECT id,name,role_key,legacy_role,protected,active FROM staff_roles WHERE restaurant_id=? ORDER BY protected DESC,name').all(restaurant.id).map(role=>({...role,permissions:db.prepare('SELECT permission_key FROM staff_role_permissions WHERE role_id=?').all(role.id).map(row=>row.permission_key)})),permissionCatalog:staffPermissionCatalog,devices:db.prepare(`SELECT d.id,d.user_id,d.label,d.active,d.created_at,d.last_seen_at,d.revoked_at FROM staff_devices d WHERE d.restaurant_id=? ORDER BY d.created_at DESC`).all(restaurant.id)});
+            const tabs=state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs),tabIds=new Set(tabs.map(tab=>tab.id));
+            const orders=permissions.kitchenQueue?state.orders.filter(order=>!['served','cancelled'].includes(order.status)):state.orders.filter(order=>tabIds.has(order.tab_id));
+            return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders,calls:permissions.viewCalls||permissions.manageCalls?state.calls.filter(call=>tabIds.has(call.tab_id)):[],arrivals:permissions.viewArrivals||permissions.manageArrivals?state.arrivals.filter(arrival=>tabIds.has(arrival.tab_id)):[],qrSettings:state.qrSettings,cards:permissions.openTabs?state.cards:[],currentUser});
+          }
+          if(req.method==='POST'&&sub==='/roles') {
+            if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar cargos');const input=await body(req),name=String(input.name??'').trim().slice(0,50),keys=Array.isArray(input.permissions)?[...new Set(input.permissions.filter(key=>key in staffPermissionCatalog))]:[];
+            if(name.length<2||!keys.length)return fail(res,400,'Informe um nome e ao menos uma permissão');const legacyRole=keys.includes('kitchenQueue')&&!keys.includes('viewOpenTabs')?'kitchen':'server';
+            try{const id=Number(db.prepare('INSERT INTO staff_roles(restaurant_id,role_key,name,legacy_role) VALUES (?,?,?,?)').run(restaurant.id,`custom-${randomBytes(10).toString('hex')}`,name,legacyRole).lastInsertRowid);const add=db.prepare('INSERT INTO staff_role_permissions(role_id,permission_key) VALUES (?,?)');for(const key of keys)add.run(id,key);return send(res,201,{id});}catch{return fail(res,409,'Já existe um cargo com esse nome');}
+          }
+          const roleMatch=sub.match(/^\/roles\/(\d+)$/);
+          if(req.method==='PATCH'&&roleMatch) {
+            if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar cargos');const input=await body(req),role=db.prepare('SELECT * FROM staff_roles WHERE id=? AND restaurant_id=? AND active=1').get(Number(roleMatch[1]),restaurant.id);if(!role)return fail(res,404,'Cargo não encontrado');
+            const name=String(input.name??role.name).trim().slice(0,50),keys=Array.isArray(input.permissions)?[...new Set(input.permissions.filter(key=>key in staffPermissionCatalog))]:null;if(name.length<2||keys&&!keys.length)return fail(res,400,'Informe um nome e ao menos uma permissão');if(role.protected&&keys&&!Object.keys(staffPermissionCatalog).every(key=>keys.includes(key)))return fail(res,409,'O cargo de gerente precisa manter todas as permissões');
+            try{db.prepare('UPDATE staff_roles SET name=? WHERE id=?').run(name,role.id);if(keys){db.prepare('DELETE FROM staff_role_permissions WHERE role_id=?').run(role.id);const add=db.prepare('INSERT INTO staff_role_permissions(role_id,permission_key) VALUES (?,?)');for(const key of keys)add.run(role.id,key);}return send(res,200,{ok:true});}catch{return fail(res,409,'Já existe um cargo com esse nome');}
+          }
+          if(req.method==='DELETE'&&roleMatch) {
+            if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar cargos');const role=db.prepare('SELECT id,protected FROM staff_roles WHERE id=? AND restaurant_id=? AND active=1').get(Number(roleMatch[1]),restaurant.id);if(!role)return fail(res,404,'Cargo não encontrado');if(role.protected)return fail(res,409,'Cargo protegido do sistema');if(db.prepare('SELECT 1 FROM users WHERE role_id=? AND active=1').get(role.id))return fail(res,409,'Atribua outro cargo antes de arquivar');db.prepare('UPDATE staff_roles SET active=0 WHERE id=?').run(role.id);return send(res,200,{ok:true});
+          }
+          const managedInviteMatch=sub.match(/^\/users\/(\d+)\/invite$/);
+          if(req.method==='POST'&&managedInviteMatch) {
+            if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar equipe');const target=db.prepare('SELECT id,active FROM users WHERE id=? AND restaurant_id=?').get(Number(managedInviteMatch[1]),restaurant.id);if(!target||!target.active)return fail(res,404,'Funcionário não encontrado');
+            const token=randomBytes(32).toString('base64url'),now=Date.now();db.exec('BEGIN IMMEDIATE');try{db.prepare('UPDATE staff_invites SET revoked_at=? WHERE user_id=? AND consumed_at IS NULL AND revoked_at IS NULL').run(now,target.id);db.prepare('UPDATE staff_devices SET active=0,revoked_at=CURRENT_TIMESTAMP,revoked_by=? WHERE user_id=? AND active=1').run(user.id,target.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id);db.prepare('UPDATE users SET credential_ready=0,invite_required=1,password_salt=NULL,password_hash=NULL WHERE id=?').run(target.id);db.prepare('INSERT INTO staff_invites(token_hash,restaurant_id,user_id,issued_by,purpose,created_at,expires_at) VALUES (?,?,?,?,?,?,?)').run(hash(token),restaurant.id,target.id,user.id,'activate',now,now+24*60*60*1000);db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}
+            const base=(process.env.PUBLIC_BASE_URL||`${req.headers['x-forwarded-proto']||'http'}://${req.headers.host||'127.0.0.1:'+port}`).replace(/\/$/,'');const activationUrl=`${base}/r/${encodeURIComponent(restaurant.slug)}/equipe?invite=${encodeURIComponent(token)}`;return send(res,201,{activationUrl,qrDataUrl:await QRCode.toDataURL(activationUrl,{width:360,margin:2,errorCorrectionLevel:'M'}),expiresAt:now+24*60*60*1000});
+          }
+          const managedDeviceMatch=sub.match(/^\/devices\/(\d+)\/revoke$/);
+          if(req.method==='POST'&&managedDeviceMatch) {
+            if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar dispositivos');const device=db.prepare('SELECT id FROM staff_devices WHERE id=? AND restaurant_id=? AND active=1').get(Number(managedDeviceMatch[1]),restaurant.id);if(!device)return fail(res,404,'Dispositivo não encontrado');db.prepare('UPDATE staff_devices SET active=0,revoked_at=CURRENT_TIMESTAMP,revoked_by=? WHERE id=?').run(user.id,device.id);db.prepare('DELETE FROM sessions WHERE device_id=?').run(device.id);return send(res,200,{ok:true});
+          }
+          const managedUserMatch=sub.match(/^\/users\/(\d+)$/);
+          if(req.method==='PATCH'&&managedUserMatch) {
+            if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar equipe');const input=await body(req),target=db.prepare('SELECT id,role,active FROM users WHERE id=? AND restaurant_id=?').get(Number(managedUserMatch[1]),restaurant.id),role=db.prepare('SELECT * FROM staff_roles WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.roleId),restaurant.id);
+            if(!target)return fail(res,404,'Funcionário não encontrado');if(!role)return fail(res,400,'Cargo inválido');if(role.protected&&user.role!=='manager')return fail(res,403,'Somente a gerência pode atribuir cargo gerente');if(target.role==='manager'&&!role.protected&&target.active&&db.prepare("SELECT COUNT(*) AS n FROM users WHERE restaurant_id=? AND active=1 AND role='manager'").get(restaurant.id).n<=1)return fail(res,409,'Mantenha ao menos uma gerência ativa');
+            const requested=Array.isArray(input.additionalPermissions)?[...new Set(input.additionalPermissions.filter(key=>key in staffPermissionCatalog))]:null;let additions=requested;if(!additions){try{additions=JSON.parse(db.prepare('SELECT additional_permissions_json FROM users WHERE id=?').get(target.id).additional_permissions_json||'[]');}catch{additions=[];}}
+            if(role.protected)additions=[];db.prepare('UPDATE users SET role=?,role_id=?,additional_permissions_json=? WHERE id=? AND restaurant_id=?').run(role.legacy_role,role.id,JSON.stringify(additions),target.id,restaurant.id);return send(res,200,{ok:true});
+          }
+          if(req.method==='POST'&&sub==='/users') {
+            if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar equipe');const input=await body(req),username=String(input.username??'').trim().toLowerCase(),name=String(input.displayName??'').trim(),role=db.prepare('SELECT * FROM staff_roles WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.roleId),restaurant.id);
+            if(!/^[a-z0-9._-]{2,32}$/.test(username)||!name||!role)return fail(res,400,'Confira usuário, nome e cargo');if(role.protected&&user.role!=='manager')return fail(res,403,'Somente a gerência pode criar outra conta gerente');const salt=randomBytes(16).toString('hex'),hashPin=scryptSync(randomBytes(24).toString('hex'),salt,64).toString('hex');
+            try{const id=Number(db.prepare('INSERT INTO users(restaurant_id,username,display_name,role,role_id,pin_salt,pin_hash,invite_required) VALUES (?,?,?,?,?,?,?,1)').run(restaurant.id,username,name,role.legacy_role,role.id,salt,hashPin).lastInsertRowid),token=randomBytes(32).toString('base64url'),now=Date.now();db.prepare('INSERT INTO staff_invites(token_hash,restaurant_id,user_id,issued_by,purpose,created_at,expires_at) VALUES (?,?,?,?,?,?,?)').run(hash(token),restaurant.id,id,user.id,'activate',now,now+24*60*60*1000);const base=(process.env.PUBLIC_BASE_URL||`${req.headers['x-forwarded-proto']||'http'}://${req.headers.host||'127.0.0.1:'+port}`).replace(/\/$/,'');const activationUrl=`${base}/r/${encodeURIComponent(restaurant.slug)}/equipe?invite=${encodeURIComponent(token)}`;return send(res,201,{id,activationUrl,qrDataUrl:await QRCode.toDataURL(activationUrl,{width:360,margin:2,errorCorrectionLevel:'M'}),expiresAt:now+24*60*60*1000});}catch{return fail(res,409,'Usuário já existe neste restaurante');}
           }
           if(req.method==='POST'&&sub==='/cards') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');
+            if(!can(user,'manageTables'))return fail(res,403,'Somente gerente');
             if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Ative o modo cartões antes de cadastrar');
             const input=await body(req),count=Number(input.count),prefix=String(input.prefix??'Cartão').trim().slice(0,40);
             if(!Number.isInteger(count)||count<1||count>500)return fail(res,400,'Cadastre entre 1 e 500 cartões por lote');
@@ -417,10 +472,10 @@ const server=createServer(async(req,res)=>{
           }
           const cardArchiveMatch=sub.match(/^\/cards\/(\d+)$/);
           if(req.method==='DELETE'&&cardArchiveMatch) {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const card=db.prepare('SELECT id,active,assigned_tab_id FROM physical_cards WHERE id=? AND restaurant_id=? AND archived_at IS NULL').get(Number(cardArchiveMatch[1]),restaurant.id);if(!card)return fail(res,404,'Cartão não encontrado');if(card.active)return fail(res,409,'Desative o cartão antes de arquivar');if(card.assigned_tab_id!==null)return fail(res,409,'Libere o vínculo do cartão antes de arquivar');db.prepare('UPDATE physical_cards SET archived_at=CURRENT_TIMESTAMP WHERE id=? AND restaurant_id=? AND archived_at IS NULL').run(card.id,restaurant.id);return send(res,200,{ok:true});
+            if(!can(user,'manageTables'))return fail(res,403,'Somente gerente');const card=db.prepare('SELECT id,active,assigned_tab_id FROM physical_cards WHERE id=? AND restaurant_id=? AND archived_at IS NULL').get(Number(cardArchiveMatch[1]),restaurant.id);if(!card)return fail(res,404,'Cartão não encontrado');if(card.active)return fail(res,409,'Desative o cartão antes de arquivar');if(card.assigned_tab_id!==null)return fail(res,409,'Libere o vínculo do cartão antes de arquivar');db.prepare('UPDATE physical_cards SET archived_at=CURRENT_TIMESTAMP WHERE id=? AND restaurant_id=? AND archived_at IS NULL').run(card.id,restaurant.id);return send(res,200,{ok:true});
           }
           if((m=sub.match(/^\/cards\/(\d+)\/active$/))&&req.method==='PATCH') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),card=db.prepare('SELECT id,assigned_tab_id FROM physical_cards WHERE id=? AND restaurant_id=? AND archived_at IS NULL').get(Number(m[1]),restaurant.id);if(!card)return fail(res,404,'Cartão nao encontrado');if(input.active===false&&card.assigned_tab_id&&db.prepare("SELECT 1 FROM tabs WHERE id=? AND status='open'").get(card.assigned_tab_id))return fail(res,409,'Desvincule o cartao ao finalizar a comanda');db.prepare('UPDATE physical_cards SET active=? WHERE id=?').run(input.active===false?0:1,card.id);return send(res,200,{ok:true});
+            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const input=await body(req),card=db.prepare('SELECT id,assigned_tab_id FROM physical_cards WHERE id=? AND restaurant_id=? AND archived_at IS NULL').get(Number(m[1]),restaurant.id);if(!card)return fail(res,404,'Cartão nao encontrado');if(input.active===false&&card.assigned_tab_id&&db.prepare("SELECT 1 FROM tabs WHERE id=? AND status='open'").get(card.assigned_tab_id))return fail(res,409,'Desvincule o cartao ao finalizar a comanda');db.prepare('UPDATE physical_cards SET active=? WHERE id=?').run(input.active===false?0:1,card.id);return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/tabs') {
             if(!can(user,'openTabs'))return fail(res,403,'Sem permissão para abrir comandas'); const input=await body(req),table=db.prepare('SELECT * FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.tableId),restaurant.id);
@@ -431,16 +486,16 @@ const server=createServer(async(req,res)=>{
             return send(res,201,{id:Number(result.lastInsertRowid),code});
           }
           if(req.method==='POST'&&sub==='/orders') {
-            if(!['manager','server'].includes(user.role)) return fail(res,403,'Perfil sem permissão para lançar pedidos'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE restaurant_id=? AND id=?').get(restaurant.id,Number(input.tabId));
+            if(!can(user,'placeOrders')) return fail(res,403,'Perfil sem permissão para lançar pedidos'); const input=await body(req),tab=db.prepare('SELECT * FROM tabs WHERE restaurant_id=? AND id=?').get(restaurant.id,Number(input.tabId));
             if(!tab||tab.status!=='open') return fail(res,404,'Comanda aberta não encontrada');applyActivePromotionsToOpenTabs(restaurant.id,user.id);const orderId=addOrder({restaurantId:restaurant.id,tabId:tab.id,items:input.items,source:'server',actorId:user.id});publishOrderChange(restaurant.id,tab.id);return send(res,201,{orderId});
           }
           if(req.method==='PATCH'&&(m= sub.match(/^\/orders\/(\d+)$/))) {
             const input=await body(req),orderId=Number(m[1]);
-            if(user.role==='server'&&input.status!=='cancelled') return fail(res,403,'Garçom só pode cancelar pedido');
-            if(user.role==='kitchen'&&input.status==='cancelled') return fail(res,403,'Cozinha não pode cancelar pedido');
+            if(input.status==='cancelled'&&!can(user,'cancelOrders'))return fail(res,403,'Sem permissão para cancelar pedidos');
+            if(input.status!=='cancelled'&&!can(user,'updateOrderStatus')&&!can(user,'advanceOrders'))return fail(res,403,'Sem permissão para atualizar pedidos');
             if(!['new','preparing','ready','served','cancelled'].includes(input.status)) return fail(res,400,'Estado inválido');
-            const order=db.prepare("SELECT o.id,o.status,o.tab_id,t.status AS tab_status FROM orders o JOIN tabs t ON t.id=o.tab_id WHERE o.id=? AND o.restaurant_id=?").get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');if(order.tab_status==='closed'&&user.role!=='manager')return fail(res,404,'Pedido não encontrado');
-            if(user.role==='kitchen'&&{new:'preparing',preparing:'ready',ready:'served'}[order.status]!==input.status)return fail(res,403,'Transicao de preparo nao permitida');
+            const order=db.prepare("SELECT o.id,o.status,o.tab_id,t.status AS tab_status FROM orders o JOIN tabs t ON t.id=o.tab_id WHERE o.id=? AND o.restaurant_id=?").get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');if(order.tab_status==='closed'&&!can(user,'viewClosedTabs')&&!can(user,'finalizeTabs'))return fail(res,404,'Pedido não encontrado');
+            if(input.status!=='cancelled'&&can(user,'advanceOrders')&&!can(user,'updateOrderStatus')&&{new:'preparing',preparing:'ready',ready:'served'}[order.status]!==input.status)return fail(res,403,'Transição de preparo não permitida');
             if(input.status==='cancelled') {
               const festivalOrder=db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS count FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND p.kind='festival'`).get(orderId).count;
               if(festivalOrder) {
@@ -467,13 +522,13 @@ const server=createServer(async(req,res)=>{
             publishOrderChange(restaurant.id,order.tab_id);return send(res,200,{ok:true});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/calls\/(\d+)\/(claim|done)$/))) {
-            if(user.role==='kitchen')return fail(res,403,'A cozinha nao gerencia chamados');
+
             const callId=Number(m[1]),action=m[2],call=db.prepare('SELECT id,tab_id FROM service_calls WHERE id=? AND restaurant_id=? AND status!=\'done\'').get(callId,restaurant.id);
             if(!call)return fail(res,404,'Chamada não encontrada'); db.prepare(`UPDATE service_calls SET status=?,claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
               .run(action==='done'?'done':'claimed',user.id,callId); publishCallChange(restaurant.id,call.tab_id);return send(res,200,{ok:true});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/arrivals\/(\d+)\/done$/))) {
-            if(user.role==='kitchen')return fail(res,403,'A cozinha não gerencia chegadas');
+
             const arrival=db.prepare("SELECT id,tab_id FROM table_arrivals WHERE id=? AND restaurant_id=? AND status='open'").get(Number(m[1]),restaurant.id);
             if(!arrival)return fail(res,404,'Chegada não encontrada ou já atendida');
             db.prepare("UPDATE table_arrivals SET status='done',close_reason='staff_acknowledged',closed_by=?,closed_at=CURRENT_TIMESTAMP WHERE id=?").run(user.id,arrival.id);
@@ -514,7 +569,7 @@ const server=createServer(async(req,res)=>{
             if(!can(user,'combinedCharge'))return fail(res,403,'Sem permissão para consultar cobrança conjunta');const input=await body(req),ids=Array.isArray(input.tabIds)?[...new Set(input.tabIds.map(Number))]:[];if(ids.length<2||ids.length>20)return fail(res,400,'Selecione de 2 a 20 comandas');const marks=ids.map(()=>'?').join(','),tabs=db.prepare(`SELECT t.id,t.code,t.label,d.number AS tableNumber FROM tabs t JOIN dining_tables d ON d.id=t.table_id WHERE t.restaurant_id=? AND t.status='open' AND t.id IN (${marks})`).all(restaurant.id,...ids);if(tabs.length!==ids.length)return fail(res,404,'Comanda aberta não encontrada');const result=tabs.map(tab=>{const items=db.prepare("SELECT i.product_name AS name,SUM(i.quantity) AS quantity,i.unit_price_cents AS unitPriceCents,SUM((i.quantity-i.promo_free_quantity-i.promo_discount_quantity)*i.unit_price_cents+i.promo_discount_quantity*COALESCE(i.promo_discount_price_cents,i.unit_price_cents)) AS subtotalCents FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY i.product_name,i.unit_price_cents").all(tab.id);return {...tab,items,subtotalCents:items.reduce((s,i)=>s+i.subtotalCents,0)}});return send(res,200,{tabs:result,totalCents:result.reduce((s,t)=>s+t.subtotalCents,0)});
           }
           if(req.method==='PATCH'&&sub==='/qr-settings') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),keys=['show_menu','show_prices','show_items','show_total','allow_orders','allow_calls'];
+            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const input=await body(req),keys=['show_menu','show_prices','show_items','show_total','allow_orders','allow_calls'];
             if(input.resetTableId){const table=db.prepare('SELECT id FROM dining_tables WHERE id=? AND restaurant_id=?').get(Number(input.resetTableId),restaurant.id);if(!table)return fail(res,404,'Mesa não encontrada');db.prepare('DELETE FROM table_qr_overrides WHERE table_id=?').run(table.id);return send(res,200,{ok:true});}
             const values=keys.map(key=>input[key]===true||input[key]===1?1:0);
             if(input.tableId){const table=db.prepare('SELECT id FROM dining_tables WHERE id=? AND restaurant_id=?').get(Number(input.tableId),restaurant.id);if(!table)return fail(res,404,'Mesa não encontrada');db.prepare('INSERT INTO table_qr_overrides(table_id,show_menu,show_prices,show_items,show_total,allow_orders,allow_calls,updated_by) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(table_id) DO UPDATE SET show_menu=excluded.show_menu,show_prices=excluded.show_prices,show_items=excluded.show_items,show_total=excluded.show_total,allow_orders=excluded.allow_orders,allow_calls=excluded.allow_calls,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP').run(table.id,...values,user.id);return send(res,200,{ok:true});}
@@ -523,7 +578,7 @@ const server=createServer(async(req,res)=>{
             db.prepare('INSERT INTO restaurant_qr_settings(restaurant_id,show_menu,show_prices,show_items,show_total,allow_orders,allow_calls,qr_mode) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET show_menu=excluded.show_menu,show_prices=excluded.show_prices,show_items=excluded.show_items,show_total=excluded.show_total,allow_orders=excluded.allow_orders,allow_calls=excluded.allow_calls,qr_mode=excluded.qr_mode').run(restaurant.id,...values,mode);return send(res,200,{ok:true,qrMode:mode});
           }
           if(req.method==='POST'&&sub==='/products') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);
+            if(!can(user,'manageProducts'))return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);
             if(!name||!Number.isInteger(price)||price<0||price>100000000||!['menu','festival'].includes(input.kind))return fail(res,400,'Confira nome, tipo e preço');
             const options=Array.isArray(input.options)?input.options:[];if(options.some(x=>!String(x.name??'').trim()||!Array.isArray(x.choices)))return fail(res,400,'Opções inválidas');const categoryId=Number(input.categoryId)||null;if(categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND restaurant_id=?').get(categoryId,restaurant.id))return fail(res,400,'Categoria inválida');
             const result=db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents,options_json,festival_eligible,sells_extra,available)
@@ -531,14 +586,14 @@ const server=createServer(async(req,res)=>{
             return send(res,201,{id:Number(result.lastInsertRowid)});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/products\/(\d+)$/))) {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),productId=Number(m[1]),name=String(input.name??'').trim(),price=Number(input.priceCents),categoryId=Number(input.categoryId)||null;
+            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const input=await body(req),productId=Number(m[1]),name=String(input.name??'').trim(),price=Number(input.priceCents),categoryId=Number(input.categoryId)||null;
             const product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);if(!product)return fail(res,404,'Produto não encontrado');
             if(!name||!Number.isInteger(price)||price<0||price>100000000||!['menu','festival'].includes(input.kind))return fail(res,400,'Confira nome, tipo e preço');
             const options=Array.isArray(input.options)?input.options:[];if(options.some(option=>!String(option.name??'').trim()||!Array.isArray(option.choices)))return fail(res,400,'Opções inválidas');if(categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND restaurant_id=?').get(categoryId,restaurant.id))return fail(res,400,'Categoria inválida');
             db.prepare('UPDATE products SET category_id=?,name=?,description=?,kind=?,price_cents=?,options_json=?,festival_eligible=?,sells_extra=?,available=? WHERE id=? AND restaurant_id=?').run(categoryId,name,String(input.description??'').slice(0,240),input.kind,price,JSON.stringify(options),input.festivalEligible?1:0,input.sellsExtra===false?0:1,input.available===false?0:1,productId,restaurant.id);return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&(m=sub.match(/^\/products\/(\d+)\/image$/))) {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');
+            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');
             const productId=Number(m[1]),product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);
             if(!product)return fail(res,404,'Produto não encontrado');
             const image=await uploadedProductImage(req),relative=`uploads/${restaurant.id}/products/${productId}.webp`,file=resolve(uploadRoot,String(restaurant.id),'products',`${productId}.webp`);
@@ -547,7 +602,7 @@ const server=createServer(async(req,res)=>{
             return send(res,200,{imageUrl:`/api/public/${restaurant.slug}/products/${productId}/image`});
           }
           if(req.method==='POST'&&sub==='/promotions') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
+            if(!can(user,'managePromotions'))return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
             if(!name||!['discount','festival_benefit'].includes(input.kind)||!products.length)return fail(res,400,'Nome, tipo e produtos são obrigatórios');
             const dateError=promotionDateError(input);if(dateError)return fail(res,400,dateError);
             const benefit=Number(input.benefitPerGuest??0);if(input.kind==='festival_benefit'&&(!Number.isInteger(benefit)||benefit<1||benefit>50))return fail(res,400,'Quantidade por participante inválida');
@@ -561,12 +616,12 @@ const server=createServer(async(req,res)=>{
             return send(res,201,{id:Number(result.lastInsertRowid),recalculatedItems});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/promotions\/(\d+)\/toggle$/))) {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const id=Number(m[1]),result=db.prepare('UPDATE promotions SET active=1-active WHERE id=? AND restaurant_id=?').run(id,restaurant.id);if(!result.changes)return fail(res,404,'Promoção não encontrada');
+            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const id=Number(m[1]),result=db.prepare('UPDATE promotions SET active=1-active WHERE id=? AND restaurant_id=?').run(id,restaurant.id);if(!result.changes)return fail(res,404,'Promoção não encontrada');
             const isActive=Boolean(db.prepare('SELECT active FROM promotions WHERE id=?').get(id)?.active),recalculatedItems=isActive?applyActivePromotionsToOpenTabs(restaurant.id,user.id,id):0;
             return send(res,200,{ok:true,recalculatedItems});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/promotions\/(\d+)$/))) {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),id=Number(m[1]),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
+            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const input=await body(req),id=Number(m[1]),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
             const existing=db.prepare('SELECT id FROM promotions WHERE id=? AND restaurant_id=?').get(id,restaurant.id);if(!existing)return fail(res,404,'Promoção não encontrada');
             const name=String(input.name??'').trim();if(!name||!['discount','festival_benefit'].includes(input.kind)||!products.length)return fail(res,400,'Nome, tipo e produtos são obrigatórios');
             const dateError=promotionDateError(input);if(dateError)return fail(res,400,dateError);
@@ -581,27 +636,12 @@ const server=createServer(async(req,res)=>{
             return send(res,200,{ok:true,recalculatedItems});
           }
           if(req.method==='PATCH'&&sub==='/brand') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),color=String(input.primaryColor??'#c59b55');
+            if(!can(user,'manageSettings'))return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),color=String(input.primaryColor??'#c59b55');
             const logo=String(input.logoUrl??'').trim();if(!name||!/^#[\da-fA-F]{6}$/.test(color)||logo&&!/^https?:\/\//i.test(logo))return fail(res,400,'Nome, cor ou URL de logo inválidos');db.prepare('UPDATE restaurants SET name=?,logo_url=?,primary_color=? WHERE id=?').run(name,logo.slice(0,500),color,restaurant.id);return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&sub==='/tables') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),number=Number(input.number);if(!Number.isInteger(number)||number<1||number>999)return fail(res,400,'Número inválido');
+            if(!can(user,'manageTables'))return fail(res,403,'Somente gerente');const input=await body(req),number=Number(input.number);if(!Number.isInteger(number)||number<1||number>999)return fail(res,400,'Número inválido');
             try { const r=db.prepare('INSERT INTO dining_tables(restaurant_id,number,table_token,area) VALUES (?,?,?,?)').run(restaurant.id,number,randomBytes(32).toString('base64url'),String(input.area??'Salão').slice(0,60));return send(res,201,{id:Number(r.lastInsertRowid)}); } catch { return fail(res,409,'Número de mesa já cadastrado'); }
-          }
-          const staffUserMatch=sub.match(/^\/users\/(\d+)$/);
-          if(req.method==='PATCH'&&staffUserMatch) {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),target=db.prepare('SELECT id,role,active FROM users WHERE id=? AND restaurant_id=?').get(Number(staffUserMatch[1]),restaurant.id),role=input.role;
-            if(!target)return fail(res,404,'Funcionário não encontrado');if(!['manager','server','kitchen','cashier'].includes(role))return fail(res,400,'Cargo inválido');
-            if(target.role==='manager'&&role!=='manager'&&target.active&&db.prepare("SELECT COUNT(*) AS n FROM users WHERE restaurant_id=? AND active=1 AND role='manager'").get(restaurant.id).n<=1)return fail(res,409,'Mantenha ao menos uma gerência ativa');
-            const supplied=input.permissions&&typeof input.permissions==='object'&&!Array.isArray(input.permissions)?input.permissions:null;
-            const permissions=Object.fromEntries(staffPermissionKeys.map(key=>[key,supplied?supplied[key]===true:rolePermissions[role][key]===true]));
-            db.prepare('UPDATE users SET role=?,permissions_json=? WHERE id=? AND restaurant_id=?').run(role,role==='manager'?null:JSON.stringify(permissions),target.id,restaurant.id);
-            return send(res,200,{ok:true});
-          }
-          if(req.method==='POST'&&sub==='/users') {
-            if(user.role!=='manager')return fail(res,403,'Somente gerente');const input=await body(req),username=String(input.username??'').trim().toLowerCase(),name=String(input.displayName??'').trim(),role=input.role,pin=String(input.pin??'');
-            if(!/^[a-z0-9._-]{2,32}$/.test(username)||!name||!['manager','server','kitchen','cashier'].includes(role)||!/^\d{4,12}$/.test(pin))return fail(res,400,'Confira usuário, nome, perfil e PIN');
-            const salt=randomBytes(16).toString('hex');try{const result=db.prepare('INSERT INTO users(restaurant_id,username,display_name,role,pin_salt,pin_hash) VALUES (?,?,?,?,?,?)').run(restaurant.id,username,name,role,salt,scryptSync(pin,salt,64).toString('hex'));return send(res,201,{id:Number(result.lastInsertRowid)});}catch{return fail(res,409,'Usuário já existe neste restaurante');}
           }
           return fail(res,404,'Rota não encontrada');
         }
@@ -612,7 +652,7 @@ const server=createServer(async(req,res)=>{
       const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|cartao\/[^/]+|equipe|gestao)$/.test(path);
       const requested=decodeURIComponent(path==='/'||appRoute?'/index.html':path),file=resolve(root,'.'+requested);
       if(!file.startsWith(root+sep)&&file!==root) return fail(res,403,'Acesso negado');
-      try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache'});return res.end(data); }
+      try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache','referrer-policy':'no-referrer'});return res.end(data); }
       catch { return fail(res,404,'Arquivo não encontrado'); }
     }
     return fail(res,405,'Método não permitido');

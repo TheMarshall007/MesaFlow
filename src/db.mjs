@@ -10,6 +10,14 @@ mkdirSync(dirname(file), { recursive: true });
 export const db = new DatabaseSync(file);
 const accessAlphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const makeCustomerAccessCode=()=>Array.from(randomBytes(8),byte=>accessAlphabet[byte&31]).join('');
+export const staffPermissionCatalog={
+  viewOpenTabs:'Ver comandas abertas',viewClosedTabs:'Ver histórico encerrado',openTabs:'Abrir comandas e entregar cartões',
+  transferTabs:'Transferir comandas',finalizeTabs:'Finalizar ou reabrir comandas',combinedCharge:'Consultar cobrança conjunta',
+  resolveCloseOrders:'Resolver pedidos no fechamento',viewCalls:'Ver chamados',manageCalls:'Assumir e concluir chamados',
+  viewOrders:'Ver fila de pedidos',placeOrders:'Lançar pedidos na comanda',cancelOrders:'Cancelar pedidos',advanceOrders:'Avançar pedidos na cozinha',updateOrderStatus:'Alterar qualquer estado de pedido',manageProducts:'Gerenciar cardápio',managePromotions:'Gerenciar promoções',
+  manageTeam:'Gerenciar equipe e permissões',manageTables:'Gerenciar mesas e cartões',manageSettings:'Gerenciar configurações do restaurante',
+  viewArrivals:'Ver chegadas de clientes',manageArrivals:'Resolver chegadas de clientes',kitchenQueue:'Acessar fila da cozinha'
+};
 db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
 db.exec(`
 CREATE TABLE IF NOT EXISTS restaurants (
@@ -90,8 +98,34 @@ CREATE TABLE IF NOT EXISTS table_arrivals (
   UNIQUE(tab_id)
 );
 CREATE TABLE IF NOT EXISTS sessions (
-  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, device_id INTEGER,
   expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS staff_roles (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  role_key TEXT NOT NULL, name TEXT NOT NULL, legacy_role TEXT NOT NULL DEFAULT 'server', protected INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(restaurant_id,role_key), UNIQUE(restaurant_id,name)
+);
+CREATE TABLE IF NOT EXISTS staff_role_permissions (
+  role_id INTEGER NOT NULL REFERENCES staff_roles(id) ON DELETE CASCADE, permission_key TEXT NOT NULL,
+  PRIMARY KEY(role_id,permission_key)
+);
+CREATE TABLE IF NOT EXISTS staff_permission_catalog (
+  permission_key TEXT PRIMARY KEY, label TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS staff_devices (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL DEFAULT 'Dispositivo', active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  revoked_at TEXT, revoked_by INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS staff_invites (
+  token_hash TEXT PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, issued_by INTEGER NOT NULL REFERENCES users(id),
+  purpose TEXT NOT NULL DEFAULT 'activate', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  consumed_at INTEGER, revoked_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS restaurant_qr_settings (
   restaurant_id INTEGER PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -141,6 +175,9 @@ if(!userRoleSql.includes("'cashier'")) {
 }
 const userColumns=db.prepare('PRAGMA table_info(users)').all();
 if(!userColumns.some(column=>column.name==='permissions_json'))db.exec('ALTER TABLE users ADD COLUMN permissions_json TEXT');
+for(const [name,definition] of [['role_id','INTEGER REFERENCES staff_roles(id)'],['additional_permissions_json',"TEXT NOT NULL DEFAULT '[]'"],['password_salt','TEXT'],['password_hash','TEXT'],['credential_ready','INTEGER NOT NULL DEFAULT 0'],['invite_required','INTEGER NOT NULL DEFAULT 0']])if(!userColumns.some(column=>column.name===name))db.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+const sessionColumns=db.prepare('PRAGMA table_info(sessions)').all();if(!sessionColumns.some(column=>column.name==='device_id'))db.exec('ALTER TABLE sessions ADD COLUMN device_id INTEGER');
+db.exec('DELETE FROM sessions WHERE device_id IS NULL');
 const cardColumns=db.prepare('PRAGMA table_info(physical_cards)').all();
 if(!cardColumns.some(column=>column.name==='archived_at'))db.exec('ALTER TABLE physical_cards ADD COLUMN archived_at TEXT');
 db.prepare('INSERT OR IGNORE INTO restaurant_qr_settings(restaurant_id) SELECT id FROM restaurants').run();
@@ -244,6 +281,31 @@ export function seedDemoScenario(rid=koi?.id) {
   if(d02&&!existingCall)db.prepare("INSERT INTO service_calls(restaurant_id,tab_id,message,assigned_user_id) VALUES (?,?,?,?)").run(rid,d02.id,'Pedir mais shari e confirmar alergia',server);
 }
 seedDemoScenario();
+
+const permissionKeys=Object.keys(staffPermissionCatalog),legacyDefaults={
+  manager:permissionKeys,
+  cashier:['viewOpenTabs','viewClosedTabs','finalizeTabs','combinedCharge','resolveCloseOrders','viewCalls','manageCalls','viewOrders','viewArrivals','manageArrivals'],
+  server:['viewOpenTabs','openTabs','transferTabs','viewCalls','manageCalls','viewOrders','placeOrders','cancelOrders','viewArrivals','manageArrivals'],
+  kitchen:['viewOrders','advanceOrders','kitchenQueue']
+};
+const defaultRoleNames={manager:'Gerente',server:'GarÃ§om',kitchen:'Cozinha',cashier:'Caixa'};
+for(const restaurant of db.prepare('SELECT id FROM restaurants').all()) {
+  for(const legacyRole of Object.keys(defaultRoleNames)) {
+    db.prepare('INSERT OR IGNORE INTO staff_roles(restaurant_id,role_key,name,legacy_role,protected) VALUES (?,?,?,?,?)')
+      .run(restaurant.id,legacyRole,defaultRoleNames[legacyRole],legacyRole,legacyRole==='manager'?1:0);
+    const roleId=db.prepare('SELECT id FROM staff_roles WHERE restaurant_id=? AND role_key=?').get(restaurant.id,legacyRole).id;
+    for(const key of legacyDefaults[legacyRole])db.prepare('INSERT OR IGNORE INTO staff_role_permissions(role_id,permission_key) VALUES (?,?)').run(roleId,key);
+    db.prepare('UPDATE users SET role_id=? WHERE restaurant_id=? AND role=? AND role_id IS NULL').run(roleId,restaurant.id,legacyRole);
+  }
+  for(const user of db.prepare('SELECT id,role,permissions_json,additional_permissions_json FROM users WHERE restaurant_id=?').all(restaurant.id)) {
+    const legacy=(()=>{try{return JSON.parse(user.permissions_json||'{}');}catch{return {};}})();
+    const extras=new Set((()=>{try{return JSON.parse(user.additional_permissions_json||'[]');}catch{return [];}})());
+    for(const key of permissionKeys)if(legacy[key]===true&&!legacyDefaults[user.role]?.includes(key))extras.add(key);
+    db.prepare('UPDATE users SET additional_permissions_json=? WHERE id=?').run(JSON.stringify([...extras]),user.id);
+  }
+  db.prepare("UPDATE users SET invite_required=1 WHERE restaurant_id=? AND role!='manager' AND credential_ready=0").run(restaurant.id);
+}
+for(const [key,label] of Object.entries(staffPermissionCatalog))db.prepare('INSERT OR IGNORE INTO staff_permission_catalog(permission_key,label) VALUES (?,?)').run(key,label);
 
 db.exec(`UPDATE order_items
   SET promotion_id=(SELECT p.id FROM promotions p JOIN promotion_products pp ON pp.promotion_id=p.id
