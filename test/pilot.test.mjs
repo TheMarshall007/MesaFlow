@@ -97,6 +97,12 @@ test('staff state and actions follow role permissions',async()=>{
   const forbidden=await request('/api/restaurants/koi-sushi/staff/products',{method:'POST',cookie:serverCookie,body:{name:'Blocked'}});assert.equal(forbidden.response.status,403);
 });
 
+test('MESA-026 equipe configura permissões por modal e oferece busca de funcionários',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/data-staff-configure/);assert.match(app,/data-team-search-input/);assert.match(app,/data-team-empty/);assert.match(app,/function normalizeTeamSearch/);assert.match(app,/function showStaffPermissionsEditor/);assert.match(app,/data-staff-permission-form/);assert.match(app,/data-staff-permission-close/);assert.match(app,/member\.id===data\.currentUser\.id/);assert.match(app,/data-team-search="\$\{esc\(search\)\}"/);
+  assert.doesNotMatch(app,/class="staff-permission-editor"/);assert.match(css,/\.staff-member\[hidden\]\{display:none\}/);assert.match(css,/\.staff-permissions-dialog/);
+});
+
 test('demo reset restores reserved tabs without changing the clean tab',async()=>{
   const reset=spawnSync(process.execPath,['scripts/reset-demo.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,MESAFLOW_DB:join(temp,'test.sqlite')},encoding:'utf8'});
   assert.equal(reset.status,0,reset.stderr);assert.match(reset.stdout,/KOI-D01\/02\/03/);
