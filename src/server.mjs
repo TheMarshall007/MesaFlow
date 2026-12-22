@@ -543,7 +543,7 @@ const server=createServer(async(req,res)=>{
             if(!name||!['discount','festival_benefit'].includes(input.kind)||!products.length)return fail(res,400,'Nome, tipo e produtos são obrigatórios');
             const dateError=promotionDateError(input);if(dateError)return fail(res,400,dateError);
             const benefit=Number(input.benefitPerGuest??0);if(input.kind==='festival_benefit'&&(!Number.isInteger(benefit)||benefit<1||benefit>50))return fail(res,400,'Quantidade por participante inválida');
-            if(products.some(productId=>!db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id)))return fail(res,400,'Produto inválido');
+            if(products.some(productId=>!db.prepare("SELECT id FROM products WHERE id=? AND restaurant_id=? AND kind='menu' AND (?='discount' OR festival_eligible=1)").get(productId,restaurant.id,input.kind)))return fail(res,400,input.kind==='festival_benefit'?'Selecione apenas produtos elegíveis para benefício de festival':'Selecione produtos à la carte');
             const result=db.prepare(`INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time,starts_on,ends_on,benefit_per_guest,active)
               VALUES (?,?,?,?,?,?,?,?,?,?)`).run(restaurant.id,name,input.kind,JSON.stringify(Array.isArray(input.days)?input.days:[]),input.startTime??'00:00',input.endTime??'23:59',input.startsOn,input.endsOn||null,benefit,input.active===false?0:1);
             const add=db.prepare('INSERT INTO promotion_products(promotion_id,product_id,discount_price_cents) VALUES (?,?,?)');for(const id of products) {
@@ -562,7 +562,7 @@ const server=createServer(async(req,res)=>{
             const name=String(input.name??'').trim();if(!name||!['discount','festival_benefit'].includes(input.kind)||!products.length)return fail(res,400,'Nome, tipo e produtos são obrigatórios');
             const dateError=promotionDateError(input);if(dateError)return fail(res,400,dateError);
             const benefit=Number(input.benefitPerGuest??0);if(input.kind==='festival_benefit'&&(!Number.isInteger(benefit)||benefit<1||benefit>50))return fail(res,400,'Quantidade por participante inválida');
-            if(products.some(productId=>!db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id)))return fail(res,400,'Produto inválido');
+            if(products.some(productId=>!db.prepare("SELECT id FROM products WHERE id=? AND restaurant_id=? AND kind='menu' AND (?='discount' OR festival_eligible=1)").get(productId,restaurant.id,input.kind)))return fail(res,400,input.kind==='festival_benefit'?'Selecione apenas produtos elegíveis para benefício de festival':'Selecione produtos à la carte');
             db.prepare(`UPDATE promotions SET name=?,kind=?,days_json=?,start_time=?,end_time=?,starts_on=?,ends_on=?,benefit_per_guest=?,active=?
               WHERE id=? AND restaurant_id=?`).run(name,input.kind,JSON.stringify(Array.isArray(input.days)?input.days:[]),input.startTime??'00:00',input.endTime??'23:59',input.startsOn||null,input.endsOn||null,benefit,input.active===false?0:1,id,restaurant.id);
             db.prepare('DELETE FROM promotion_products WHERE promotion_id=?').run(id);const add=db.prepare('INSERT INTO promotion_products(promotion_id,product_id,discount_price_cents) VALUES (?,?,?)');
