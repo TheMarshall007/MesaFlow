@@ -61,6 +61,7 @@ body:has(dialog[open]){overflow:hidden}
 .dialog-card>.modal-pinned{flex:0 0 auto;padding:6px 26px 14px;background:#1a1a18;border-bottom:1px solid var(--line)}
 .dialog-card>.modal-pinned>*{margin-top:0;margin-bottom:0}
 .dialog-card>.modal-body{margin-right:10px;padding-right:16px;scrollbar-color:var(--gold) transparent;scrollbar-width:thin}
+@supports selector(.modal-body::-webkit-scrollbar){.dialog-card>.modal-body{scrollbar-width:auto;scrollbar-color:auto}}
 .dialog-card>.modal-body::-webkit-scrollbar{width:14px}
 .dialog-card>.modal-body::-webkit-scrollbar-track{background:transparent}
 .dialog-card>.modal-body::-webkit-scrollbar-thumb{min-height:32px;border:4px solid transparent;border-radius:999px;background-color:var(--gold);background-clip:content-box}
