@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { randomBytes, createHash, scryptSync, timingSafeEqual } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import Busboy from 'busboy';
@@ -10,9 +11,14 @@ import { dataRoot, db, makeCustomerAccessCode, restaurantBySlug, safeRestaurantS
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT ?? 4173);
-const host = process.env.HOST ?? '127.0.0.1';
+const host = process.env.HOST ?? '0.0.0.0';
 const mime = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.webp':'image/webp'};
 const hash = value => createHash('sha256').update(value).digest('hex');
+function requestBaseUrl(req){
+  const configured=process.env.PUBLIC_BASE_URL?.trim();if(configured)return configured.replace(/\/$/,'');
+  const protocol=String(req.headers['x-forwarded-proto']||(req.socket.encrypted?'https':'http')).split(',')[0].trim(),rawHost=String(req.headers.host||`127.0.0.1:${port}`);
+  try{const url=new URL(`${protocol}://${rawHost}`),hostname=url.hostname.toLowerCase(),loopback=hostname==='localhost'||hostname==='::1'||/^127(?:\.\d{1,3}){3}$/.test(hostname);if(loopback){const localAddress=Object.values(networkInterfaces()).flat().find(item=>item&&!item.internal&&(item.family==='IPv4'||item.family===4))?.address;if(localAddress)url.hostname=localAddress;}return url.origin;}catch{return `${protocol}://${rawHost}`;}
+}
 const send = (res,status,data) => { res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data)); };
 const fail = (res,status,message) => send(res,status,{error:message});
 function effectivePermissions(user){
@@ -392,7 +398,7 @@ const server=createServer(async(req,res)=>{
 
             if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode==='cards')return fail(res,409,'Este restaurante usa cartões QR');
             const table=db.prepare('SELECT number,table_token FROM dining_tables WHERE restaurant_id=? AND id=? AND active=1').get(restaurant.id,Number(m[1]));if(!table)return fail(res,404,'Mesa não encontrada');
-            const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');
+            const base=requestBaseUrl(req);
             const target=`${base}/r/${encodeURIComponent(restaurant.slug)}/mesa-fixa/${encodeURIComponent(table.table_token)}`;
             const svg=await QRCode.toString(target,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});
             res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff','x-qr-target':target});return res.end(svg);
@@ -402,7 +408,7 @@ const server=createServer(async(req,res)=>{
 
             if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Este restaurante usa QR fixo por mesa');
             const card=db.prepare('SELECT token,code,active,archived_at FROM physical_cards WHERE id=? AND restaurant_id=?').get(Number(cardQrMatch[1]),restaurant.id);if(!card||!card.active||card.archived_at)return fail(res,404,'Cartão nao encontrado');
-            const base=(process.env.PUBLIC_BASE_URL||`http://${req.headers.host??'127.0.0.1:'+port}`).replace(/\/$/,'');const target=`${base}/r/${encodeURIComponent(restaurant.slug)}/cartao/${encodeURIComponent(card.token)}`;
+            const base=requestBaseUrl(req);const target=`${base}/r/${encodeURIComponent(restaurant.slug)}/cartao/${encodeURIComponent(card.token)}`;
             const svg=await QRCode.toString(target,{type:'svg',width:320,margin:2,errorCorrectionLevel:'M',color:{dark:'#10100f',light:'#ffffff'}});res.writeHead(200,{'content-type':'image/svg+xml; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff','x-qr-target':target});return res.end(svg);
           }
           if(req.method==='GET'&&sub==='/state') {
@@ -431,7 +437,7 @@ const server=createServer(async(req,res)=>{
           if(req.method==='POST'&&managedInviteMatch) {
             if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar equipe');const target=db.prepare('SELECT id,active FROM users WHERE id=? AND restaurant_id=?').get(Number(managedInviteMatch[1]),restaurant.id);if(!target||!target.active)return fail(res,404,'Funcionário não encontrado');
             const token=randomBytes(32).toString('base64url'),now=Date.now();db.exec('BEGIN IMMEDIATE');try{db.prepare('UPDATE staff_invites SET revoked_at=? WHERE user_id=? AND consumed_at IS NULL AND revoked_at IS NULL').run(now,target.id);db.prepare('UPDATE staff_devices SET active=0,revoked_at=CURRENT_TIMESTAMP,revoked_by=? WHERE user_id=? AND active=1').run(user.id,target.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id);db.prepare('UPDATE users SET credential_ready=0,invite_required=1,password_salt=NULL,password_hash=NULL WHERE id=?').run(target.id);db.prepare('INSERT INTO staff_invites(token_hash,restaurant_id,user_id,issued_by,purpose,created_at,expires_at) VALUES (?,?,?,?,?,?,?)').run(hash(token),restaurant.id,target.id,user.id,'activate',now,now+24*60*60*1000);db.exec('COMMIT');auditStaff(restaurant.id,user.id,'credential.reissued',target.id);}catch(error){db.exec('ROLLBACK');throw error;}
-            const base=(process.env.PUBLIC_BASE_URL||`${req.headers['x-forwarded-proto']||'http'}://${req.headers.host||'127.0.0.1:'+port}`).replace(/\/$/,'');const activationUrl=`${base}/r/${encodeURIComponent(restaurant.slug)}/equipe?invite=${encodeURIComponent(token)}`;return send(res,201,{activationUrl,qrDataUrl:await QRCode.toDataURL(activationUrl,{width:360,margin:2,errorCorrectionLevel:'M'}),expiresAt:now+24*60*60*1000});
+            const base=requestBaseUrl(req);const activationUrl=`${base}/r/${encodeURIComponent(restaurant.slug)}/equipe?invite=${encodeURIComponent(token)}`;return send(res,201,{activationUrl,qrDataUrl:await QRCode.toDataURL(activationUrl,{width:360,margin:2,errorCorrectionLevel:'M'}),expiresAt:now+24*60*60*1000});
           }
           const managedDeviceMatch=sub.match(/^\/devices\/(\d+)\/revoke$/);
           if(req.method==='POST'&&managedDeviceMatch) {
@@ -447,7 +453,7 @@ const server=createServer(async(req,res)=>{
           if(req.method==='POST'&&sub==='/users') {
             if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar equipe');const input=await body(req),username=String(input.username??'').trim().toLowerCase(),name=String(input.displayName??'').trim(),fullName=String(input.fullName??'').trim(),role=db.prepare('SELECT * FROM staff_roles WHERE id=? AND restaurant_id=? AND active=1').get(Number(input.roleId),restaurant.id);
             if(!/^[a-z0-9._-]{2,32}$/.test(username)||!name||!fullName||!role)return fail(res,400,'Informe nome completo, nome na equipe, usuário de acesso e cargo');if(role.protected&&user.role!=='manager')return fail(res,403,'Somente a gerência pode criar outra conta gerente');const salt=randomBytes(16).toString('hex'),hashPin=scryptSync(randomBytes(24).toString('hex'),salt,64).toString('hex');
-            try{const id=Number(db.prepare('INSERT INTO users(restaurant_id,username,display_name,full_name,role,role_id,pin_salt,pin_hash,invite_required) VALUES (?,?,?,?,?,?,?,?,1)').run(restaurant.id,username,name,fullName,role.legacy_role,role.id,salt,hashPin).lastInsertRowid),token=randomBytes(32).toString('base64url'),now=Date.now();db.prepare('INSERT INTO staff_invites(token_hash,restaurant_id,user_id,issued_by,purpose,created_at,expires_at) VALUES (?,?,?,?,?,?,?)').run(hash(token),restaurant.id,id,user.id,'activate',now,now+24*60*60*1000);const base=(process.env.PUBLIC_BASE_URL||`${req.headers['x-forwarded-proto']||'http'}://${req.headers.host||'127.0.0.1:'+port}`).replace(/\/$/,'');const activationUrl=`${base}/r/${encodeURIComponent(restaurant.slug)}/equipe?invite=${encodeURIComponent(token)}`;auditStaff(restaurant.id,user.id,'staff.created',id,{roleId:role.id});return send(res,201,{id,activationUrl,qrDataUrl:await QRCode.toDataURL(activationUrl,{width:360,margin:2,errorCorrectionLevel:'M'}),expiresAt:now+24*60*60*1000});}catch{return fail(res,409,'Usuário já existe neste restaurante');}
+            try{const id=Number(db.prepare('INSERT INTO users(restaurant_id,username,display_name,full_name,role,role_id,pin_salt,pin_hash,invite_required) VALUES (?,?,?,?,?,?,?,?,1)').run(restaurant.id,username,name,fullName,role.legacy_role,role.id,salt,hashPin).lastInsertRowid),token=randomBytes(32).toString('base64url'),now=Date.now();db.prepare('INSERT INTO staff_invites(token_hash,restaurant_id,user_id,issued_by,purpose,created_at,expires_at) VALUES (?,?,?,?,?,?,?)').run(hash(token),restaurant.id,id,user.id,'activate',now,now+24*60*60*1000);const base=requestBaseUrl(req);const activationUrl=`${base}/r/${encodeURIComponent(restaurant.slug)}/equipe?invite=${encodeURIComponent(token)}`;auditStaff(restaurant.id,user.id,'staff.created',id,{roleId:role.id});return send(res,201,{id,activationUrl,qrDataUrl:await QRCode.toDataURL(activationUrl,{width:360,margin:2,errorCorrectionLevel:'M'}),expiresAt:now+24*60*60*1000});}catch{return fail(res,409,'Usuário já existe neste restaurante');}
           }
           if(req.method==='POST'&&sub==='/cards') {
             if(!can(user,'manageTables'))return fail(res,403,'Somente gerente');
@@ -523,7 +529,7 @@ const server=createServer(async(req,res)=>{
             publishOrderChange(restaurant.id,order.tab_id);return send(res,200,{ok:true});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/calls\/(\d+)\/(claim|done)$/))) {
-
+            if(!can(user,'manageCalls'))return fail(res,403,'Sem permissão para gerenciar chamados');
             const callId=Number(m[1]),action=m[2],call=db.prepare('SELECT id,tab_id FROM service_calls WHERE id=? AND restaurant_id=? AND status!=\'done\'').get(callId,restaurant.id);
             if(!call)return fail(res,404,'Chamada não encontrada'); db.prepare(`UPDATE service_calls SET status=?,claimed_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
               .run(action==='done'?'done':'claimed',user.id,callId); publishCallChange(restaurant.id,call.tab_id);return send(res,200,{ok:true});
