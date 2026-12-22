@@ -15,6 +15,28 @@ function setHeaderContext(kind){const logo=document.querySelector('.wordmark'),b
 function showStaffAccess(managerOnly=false){portalKind=managerOnly?'manager':'staff';setHeaderContext(portalKind);loginDialog.querySelector('h2').textContent=managerOnly?'Acesso da gerência':'Acesso da equipe';app.innerHTML=`<main class="page narrow"><section class="welcome"><p class="eyebrow">ACESSO DA CASA</p><h1>${managerOnly?'Gestão do restaurante.':'Área da equipe.'}</h1><p>${managerOnly?'Entre com seu acesso de gerente para administrar a casa.':'Entre para abrir seu painel de salão ou cozinha.'}</p></section><section class="panel access-card"><p class="muted">Acesso protegido por usuário e PIN.</p><button class="button primary" id="open-staff-login">${managerOnly?'Entrar na gerência':'Entrar na equipe'}</button></section></main>`;document.querySelector('#open-staff-login').onclick=()=>loginDialog.showModal();}
 function showAccessDenied(){setHeaderContext('staff');app.innerHTML='<main class="page narrow"><section class="panel session-error" role="alert"><p class="eyebrow">ACESSO RESTRITO</p><h1>Esta área é exclusiva da gerência.</h1><p class="subtle">Seu perfil não tem acesso às configurações do restaurante.</p><a class="button primary" href="'+staffPath(slug)+'">Ir para a equipe</a></section></main>';}
 function confirmAction(title,message,action='Confirmar'){return new Promise(resolve=>{const dialog=document.createElement('dialog');dialog.className='dialog';dialog.innerHTML=`<form method="dialog" class="dialog-card confirm-card"><p class="eyebrow">CONFIRME A AÇÃO</p><h2>${esc(title)}</h2><p class="subtle">${esc(message)}</p><div class="row-actions"><button class="button ghost" value="cancel">Voltar</button><button class="button danger" value="confirm">${esc(action)}</button></div></form>`;document.body.append(dialog);dialog.addEventListener('close',()=>{resolve(dialog.returnValue==='confirm');dialog.remove();},{once:true});dialog.showModal();});}
+function applyUniversalModalLayout(dialog){
+  const card=dialog.querySelector('.dialog-card');if(!card||card.dataset.universalLayout==='true')return;
+  card.dataset.universalLayout='true';card.classList.add('modal-layout-ready');
+  let header=card.querySelector(':scope > header');
+  if(!header){
+    header=document.createElement('header');header.className='modal-header';
+    const isBodyStart=node=>node.nodeType===Node.ELEMENT_NODE&&(
+      node.matches('label,fieldset,section,ul,ol,article,form,.rows,.review-orders,.combine-list,.combined-result,.staff-order-tools,.staff-order-categories,.staff-order-summary,.product-editor-section,.permission-list,.grid:not(.dialog-card)')
+    );
+    while(card.firstChild&&!isBodyStart(card.firstChild))header.append(card.firstChild);
+    card.prepend(header);
+  }else header.classList.add('modal-header');
+  const last=card.lastElementChild;
+  let footer=last&&(last.tagName==='FOOTER'||last.matches('.row-actions,.product-editor-actions,button.button'))?last:null;
+  const body=document.createElement('div');body.className='modal-body';
+  let child=header.nextSibling;
+  while(child&&child!==footer){const next=child.nextSibling;body.append(child);child=next;}
+  if(body.childNodes.length)card.insertBefore(body,footer);
+  if(footer)footer.classList.add('modal-footer');
+}
+const modalLayoutObserver=new MutationObserver(records=>{for(const record of records){for(const node of record.addedNodes){if(node.nodeType!==Node.ELEMENT_NODE)continue;if(node.matches('.dialog-card'))applyUniversalModalLayout(node.closest('dialog')||node);node.querySelectorAll?.('.dialog-card').forEach(card=>applyUniversalModalLayout(card.closest('dialog')||card));}}});
+modalLayoutObserver.observe(document.body,{childList:true,subtree:true});applyUniversalModalLayout(loginDialog);
 function openInternalDialog(className='dialog'){const dialog=document.createElement('dialog');dialog.className=className;document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return dialog;}
 function showCloseTabReview(data,tab){
   const pending=data.orders.filter(order=>order.tab_id===tab.id&&['new','preparing','ready'].includes(order.status)),canResolve=staff?.permissions?.resolveCloseOrders===true;
