@@ -22,7 +22,7 @@ $env:PUBLIC_BASE_URL='http://192.168.15.4:4174'
 npm.cmd start
 ```
 
-Abra o painel da gerencia pela mesma origem LAN e use **Ver QR** para obter o SVG. QRs que ja codificam `127.0.0.1` precisam ser gerados novamente para atualizar o endereco; o token estavel do cartao nao muda. O celular precisa estar na mesma rede local.
+Abra o painel da gerencia pela mesma origem LAN e use **Ver QR** para obter o SVG. QRs que ja codificam `127.0.0.1` precisam ser gerados novamente para atualizar o endereco; o token estavel do cartao nao muda. O celular precisa estar na mesma rede local. No HTTP da rede local, **Fotografar QR do cartao** abre a camera do celular e le a imagem capturada; a leitura ao vivo continua disponivel em HTTPS.
 
 ## Fluxos disponíveis
 
