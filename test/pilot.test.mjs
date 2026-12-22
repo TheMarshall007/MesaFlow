@@ -104,6 +104,11 @@ test('MESA-026 equipe configura permissões por modal e oferece busca de funcion
   assert.match(app,/data-staff-add/);assert.match(app,/function showStaffCreateDialog/);assert.match(app,/data-staff-create-form/);assert.doesNotMatch(app,/id="team-form"/);assert.match(css,/\.staff-permission-dialog,\.staff-create-dialog\{max-width:720px\}/);assert.match(css,/\.staff-permissions-dialog \.permission-grid\{grid-template-columns:repeat\(2/);assert.match(css,/\.staff-create-dialog/);
 });
 
+test('MESA-027 criação e edição de promoção usam modal com campos condicionais e dias claros',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/data-promo-add/);assert.match(app,/function showPromotionEditor/);assert.match(app,/data-promotion-form/);assert.match(app,/data-promotion-benefit/);assert.match(app,/data-promotion-discount/);assert.match(app,/name="startsOn" type="date"[^>]*required/);assert.match(app,/name="endsOn" type="date"/);assert.match(app,/name="days" value="\$\{index\}"/);assert.match(app,/Se não selecionar nenhum, ela vale todos os dias/);assert.match(app,/values\.getAll\('productIds'\)/);assert.doesNotMatch(app,/Dias \(separe por vírgula/);assert.match(css,/\.promotion-editor-dialog/);assert.match(css,/\.promotion-days-grid/);assert.match(css,/\.promotion-products-grid/);
+});
+
 test('demo reset restores reserved tabs without changing the clean tab',async()=>{
   const reset=spawnSync(process.execPath,['scripts/reset-demo.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,MESAFLOW_DB:join(temp,'test.sqlite')},encoding:'utf8'});
   assert.equal(reset.status,0,reset.stderr);assert.match(reset.stdout,/KOI-D01\/02\/03/);
