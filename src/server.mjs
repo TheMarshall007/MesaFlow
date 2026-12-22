@@ -373,6 +373,14 @@ const server=createServer(async(req,res)=>{
             if(!Number.isInteger(count)||count<1||count>500)return fail(res,400,'Cadastre entre 1 e 500 cartões por lote');
             const created=[];db.exec('BEGIN IMMEDIATE');try{const add=db.prepare('INSERT INTO physical_cards(restaurant_id,code,token,label,created_by) VALUES (?,?,?,?,?)');for(let i=0;i<count;i++){let code;do{code=`${restaurant.slug.slice(0,3).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;}while(db.prepare('SELECT 1 FROM physical_cards WHERE restaurant_id=? AND code=?').get(restaurant.id,code));const result=add.run(restaurant.id,code,randomBytes(32).toString('base64url'),`${prefix} ${code.slice(-4)}`,user.id);created.push(Number(result.lastInsertRowid));}db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}return send(res,201,{ids:created,count:created.length});
           }
+          if(req.method==='POST'&&sub==='/cards/resolve') {
+            if(!['manager','server'].includes(user.role))return fail(res,403,'Somente gerente ou garçom pode ler cartões');
+            if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Este restaurante não usa cartões QR');
+            const input=await body(req),token=String(input.token??'').trim();if(!/^[A-Za-z0-9_-]{32,64}$/.test(token))return fail(res,400,'QR de cartão inválido');
+            const card=db.prepare('SELECT id,code,label,active,assigned_tab_id FROM physical_cards WHERE restaurant_id=? AND token=?').get(restaurant.id,token);
+            if(!card)return fail(res,404,'Cartão não encontrado neste restaurante');if(!card.active)return fail(res,409,'Este cartão está inativo');if(card.assigned_tab_id!==null)return fail(res,409,'Este cartão já está atribuído');
+            return send(res,200,{card:{id:card.id,code:card.code,label:card.label}});
+          }
           if(req.method==='POST'&&sub==='/cards/assign') {
             if(!['manager','server'].includes(user.role))return fail(res,403,'Somente gerente ou garçom pode atribuir cartões');
             if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode!=='cards')return fail(res,409,'Este restaurante usa QR fixo por mesa');
