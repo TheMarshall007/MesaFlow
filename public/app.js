@@ -117,7 +117,13 @@ function showCardPicker(data,form){
     const file=imageInput.files?.[0];if(!file)return;
     if(typeof window.jsQR!=='function'){scanStatus.textContent='O leitor de QR n\u00e3o est\u00e1 dispon\u00edvel. Use HTTPS para leitura ao vivo ou a busca manual.';imageInput.value='';return;}
     let bitmap;
-    try{bitmap=await createImageBitmap(file);const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(bitmap,0,0,canvas.width,canvas.height);const pixels=context.getImageData(0,0,canvas.width,canvas.height),found=window.jsQR(pixels.data,pixels.width,pixels.height),raw=found?.data;if(raw)await addScannedCard(raw);else scanStatus.textContent='QR n\u00e3o encontrado na foto. Tente novamente com o c\u00f3digo n\u00edtido.';}
+    try{
+      bitmap=await createImageBitmap(file);const canvas=document.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true}),regions=[[0,0,1,1],[.1,.2,.8,.6]];let raw='';
+      for(const [left,top,width,height] of regions){if(raw)break;const sx=Math.round(bitmap.width*left),sy=Math.round(bitmap.height*top),sw=Math.round(bitmap.width*width),sh=Math.round(bitmap.height*height),scale=Math.min(2,1600/Math.max(sw,sh));canvas.width=Math.max(1,Math.round(sw*scale));canvas.height=Math.max(1,Math.round(sh*scale));context.drawImage(bitmap,sx,sy,sw,sh,0,0,canvas.width,canvas.height);const pixels=context.getImageData(0,0,canvas.width,canvas.height);raw=window.jsQR(pixels.data,pixels.width,pixels.height,{inversionAttempts:'attemptBoth'})?.data||'';
+        if(!raw){for(const threshold of [112,144,176,208]){const contrasted=new Uint8ClampedArray(pixels.data.length);for(let i=0;i<pixels.data.length;i+=4){const luminance=.299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2],value=luminance>=threshold?255:0;contrasted[i]=contrasted[i+1]=contrasted[i+2]=value;contrasted[i+3]=255;}raw=window.jsQR(contrasted,pixels.width,pixels.height,{inversionAttempts:'dontInvert'})?.data||'';if(raw)break;}}
+      }
+      if(raw)await addScannedCard(raw);else scanStatus.textContent='QR n\u00e3o encontrado na foto. Tente preencher mais a imagem com o QR e manter o celular de frente para a tela.';
+    }
     catch{scanStatus.textContent='N\u00e3o foi poss\u00edvel ler a foto. Tente novamente ou use a busca manual.';}
     finally{bitmap?.close();imageInput.value='';}
   });
