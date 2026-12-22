@@ -5,7 +5,10 @@ import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import vm from 'node:vm';
 import { DatabaseSync } from 'node:sqlite';
+import QRCode from 'qrcode';
+import sharp from 'sharp';
 
 let processServer,base,temp,managerCookie,kitchenCookie;
 async function request(path,{method='GET',body,cookie}={}) {
@@ -343,4 +346,8 @@ test('MESA-020 alterna modelos de QR, cria cartoes estaveis e atribui varios a m
   const released=await request(`/api/public/koi-sushi/card/${tokens[0]}`);assert.deepEqual(released.data,{state:'unassigned'});const disabled=await request(`/api/restaurants/koi-sushi/staff/cards/${created.data.ids[0]}/active`,{method:'PATCH',cookie:managerCookie,body:{active:false}});assert.equal(disabled.response.status,200);assert.equal((await request(`/api/public/koi-sushi/card/${tokens[0]}`)).response.status,404);
   const inspect=new DatabaseSync(join(temp,'test.sqlite'),{readOnly:true});try{const rows=inspect.prepare('SELECT released_at,release_reason FROM physical_card_assignments ORDER BY id').all();assert.equal(rows.length,2);assert.ok(rows.every(row=>row.released_at&&row.release_reason==='tab_closed'));const inactiveResolve=await request('/api/restaurants/koi-sushi/staff/cards/resolve',{method:'POST',cookie:managerCookie,body:{token:tokens[0]}});assert.equal(inactiveResolve.response.status,409);}finally{inspect.close();}
   const switchedBack=await request('/api/restaurants/koi-sushi/staff/qr-settings',{method:'PATCH',cookie:managerCookie,body:{qrMode:'table'}});assert.equal(switchedBack.response.status,200);assert.equal((await request(`/api/public/koi-sushi/card/${tokens[1]}`)).response.status,409);const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),index=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),decoderResponse=await fetch(base+'/vendor/jsQR.js');assert.equal(decoderResponse.status,200);assert.match(await decoderResponse.text(),/webpackUniversalModuleDefinition/);assert.match(app,/function showCardPicker/);assert.match(app,/normalizeCardSearch/);assert.match(app,/data-select-cards/);assert.match(app,/BarcodeDetector/);assert.match(app,/getUserMedia/);assert.match(app,/capture="environment"/);assert.match(app,/createImageBitmap/);assert.match(app,/jsQR/);assert.match(app,/Fotografar QR do cart/);assert.match(app,/stopScanner/);assert.match(index,/\/vendor\/jsQR\.js/);assert.match(css,/\.card-picker-results/);assert.match(css,/\.card-scan-preview video/);
+});
+
+test('leitor QR local decodifica imagem capturada sem API nativa',async()=>{
+  const source=await readFile(new URL('../public/vendor/jsQR.js',import.meta.url),'utf8'),context={self:{}};vm.runInNewContext(source,context);const expected='http://192.168.15.4:4174/r/koi-sushi/cartao/test-token',png=await QRCode.toBuffer(expected),decodedImage=await sharp(png).raw().ensureAlpha().toBuffer({resolveWithObject:true}),pixels=new Uint8ClampedArray(decodedImage.data.buffer,decodedImage.data.byteOffset,decodedImage.data.byteLength);assert.equal(context.self.jsQR(pixels,decodedImage.info.width,decodedImage.info.height)?.data,expected);
 });
