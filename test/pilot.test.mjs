@@ -101,6 +101,7 @@ test('MESA-026 equipe configura permissões por modal e oferece busca de funcion
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(app,/data-staff-configure/);assert.match(app,/data-team-search-input/);assert.match(app,/data-team-empty/);assert.match(app,/function normalizeTeamSearch/);assert.match(app,/function showStaffPermissionsEditor/);assert.match(app,/data-staff-permission-form/);assert.match(app,/data-staff-permission-close/);assert.match(app,/member\.id===data\.currentUser\.id/);assert.match(app,/data-team-search="\$\{esc\(search\)\}"/);
   assert.doesNotMatch(app,/class="staff-permission-editor"/);assert.match(css,/\.staff-member\[hidden\]\{display:none\}/);assert.match(css,/\.staff-permissions-dialog/);
+  assert.match(app,/data-staff-add/);assert.match(app,/function showStaffCreateDialog/);assert.match(app,/data-staff-create-form/);assert.doesNotMatch(app,/id="team-form"/);assert.match(css,/\.staff-permission-dialog,\.staff-create-dialog\{max-width:720px\}/);assert.match(css,/\.staff-permissions-dialog \.permission-grid\{grid-template-columns:repeat\(2/);assert.match(css,/\.staff-create-dialog/);
 });
 
 test('demo reset restores reserved tabs without changing the clean tab',async()=>{
