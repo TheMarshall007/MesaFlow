@@ -109,6 +109,11 @@ test('MESA-027 criação e edição de promoção usam modal com campos condicio
   assert.match(app,/data-promo-add/);assert.match(app,/function showPromotionEditor/);assert.match(app,/function showPromotionProductPicker/);assert.match(app,/data-promotion-form/);assert.match(app,/data-promotion-benefit/);assert.match(app,/data-promotion-discount/);assert.match(app,/data-promotion-product-add/);assert.match(app,/data-promotion-product-remove/);assert.match(app,/data-promotion-picker-search/);assert.match(app,/festival_eligible/);assert.match(app,/name="startsOn" type="date"[^>]*required/);assert.match(app,/name="endsOn" type="date"/);assert.match(app,/name="days" value="\$\{index\}"/);assert.match(app,/productIds=\[\.\.\.selectedProducts\]/);assert.doesNotMatch(app,/Dias \(separe por vírgula/);assert.match(server,/festival_eligible=1/);assert.match(css,/\.promotion-editor-dialog/);assert.match(css,/\.promotion-days-grid/);assert.match(css,/\.promotion-selected-product/);assert.match(css,/\.promotion-product-picker-dialog/);
 });
 
+test('MESA-029 criação e edição de produto usam o mesmo modal do catálogo',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/data-product-add/);assert.match(app,/data-product-edit/);assert.match(app,/function showProductEditor\(data,productId=null\)/);assert.match(app,/data-product-form/);assert.match(app,/method:product\?'PATCH':'POST'/);assert.match(app,/data-product-close/);assert.match(app,/name="image" type="file"/);assert.doesNotMatch(app,/id="product-form"/);assert.doesNotMatch(app,/data-product-image/);assert.match(css,/\.product-editor-dialog \.dialog-card/);
+});
+
 test('demo reset restores reserved tabs without changing the clean tab',async()=>{
   const reset=spawnSync(process.execPath,['scripts/reset-demo.mjs'],{cwd:new URL('..',import.meta.url),env:{...process.env,MESAFLOW_DB:join(temp,'test.sqlite')},encoding:'utf8'});
   assert.equal(reset.status,0,reset.stderr);assert.match(reset.stdout,/KOI-D01\/02\/03/);
