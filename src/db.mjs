@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), order_id INTEGER NOT NULL REFERENCES orders(id),
   product_id INTEGER NOT NULL REFERENCES products(id), product_name TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity > 0),
   options_json TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', unit_price_cents INTEGER NOT NULL,
-  promo_free_quantity INTEGER NOT NULL DEFAULT 0, promotion_id INTEGER REFERENCES promotions(id), promotion_name TEXT NOT NULL DEFAULT ''
+  promo_free_quantity INTEGER NOT NULL DEFAULT 0, promotion_id INTEGER REFERENCES promotions(id), promotion_name TEXT NOT NULL DEFAULT '',
+  promo_discount_quantity INTEGER NOT NULL DEFAULT 0, promo_discount_price_cents INTEGER
 );
 CREATE TABLE IF NOT EXISTS order_history (
   id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id), order_id INTEGER NOT NULL REFERENCES orders(id),
@@ -157,6 +158,8 @@ if (!db.prepare('PRAGMA table_info(products)').all().some(column => column.name 
   db.exec("ALTER TABLE products ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
 }
 const orderItemColumns=db.prepare('PRAGMA table_info(order_items)').all();
+if(!orderItemColumns.some(column=>column.name==='promo_discount_quantity'))db.exec('ALTER TABLE order_items ADD COLUMN promo_discount_quantity INTEGER NOT NULL DEFAULT 0');
+if(!orderItemColumns.some(column=>column.name==='promo_discount_price_cents'))db.exec('ALTER TABLE order_items ADD COLUMN promo_discount_price_cents INTEGER');
 if(!orderItemColumns.some(column=>column.name==='promotion_id'))db.exec('ALTER TABLE order_items ADD COLUMN promotion_id INTEGER REFERENCES promotions(id)');
 if(!orderItemColumns.some(column=>column.name==='promotion_name'))db.exec("ALTER TABLE order_items ADD COLUMN promotion_name TEXT NOT NULL DEFAULT ''");
 db.exec("UPDATE promotions SET starts_on=substr(created_at,1,10) WHERE starts_on IS NULL AND created_at IS NOT NULL");
@@ -270,7 +273,7 @@ export function safeRestaurantState(restaurantId) {
       prices:Object.fromEntries(db.prepare('SELECT product_id,discount_price_cents FROM promotion_products WHERE promotion_id=?').all(p.id).map(row=>[row.product_id,row.discount_price_cents]))}));
   const orders = db.prepare(`SELECT o.*, t.code AS tab_code, d.number AS table_number,
     json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,
-      'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity,'promotionName',i.promotion_name)) AS items
+      'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity,'promoDiscountQuantity',i.promo_discount_quantity,'promoDiscountPriceCents',i.promo_discount_price_cents,'promotionName',i.promotion_name)) AS items
     FROM orders o JOIN tabs t ON t.id=o.tab_id JOIN dining_tables d ON d.id=t.table_id
     JOIN order_items i ON i.order_id=o.id WHERE o.restaurant_id=? GROUP BY o.id ORDER BY o.created_at DESC`).all(restaurantId)
     .map(o=>({...o,items:JSON.parse(o.items)}));
