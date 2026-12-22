@@ -11,6 +11,19 @@ Protótipo web local para comandas e operação de restaurantes de sushi. O pilo
 - Configuração opcional: `PORT`, `HOST`, `PUBLIC_BASE_URL` e `MESAFLOW_DB`. Por padrão, o servidor liga apenas em `127.0.0.1` e grava o banco ignorado em `data/mesaflow.sqlite`.
 - Teste do QR no celular via VS Code: inicie o servidor e, na aba **Ports**, encaminhe a porta `4173` e mude a visibilidade para **Public**. Copie o endereço encaminhado, pare o servidor, defina `$env:PUBLIC_BASE_URL='https://ENDERECO-ENCAMINHADO'` no PowerShell e inicie novamente com `npm.cmd start`. Abra o painel da equipe, escaneie o QR da mesa no celular e encerre o encaminhamento após testar; a URL pública dá acesso à demonstração a qualquer pessoa com o endereço.
 
+## Abrir QRs em um celular pela rede local
+
+O padrao `127.0.0.1` funciona somente no proprio computador. Para usar um celular na mesma rede, obtenha o IPv4 do computador com `ipconfig` e inicie o servidor vinculado a esse endereco. Atualize o exemplo se o IPv4 mudar:
+
+```powershell
+$env:HOST='192.168.15.4'
+$env:PORT='4174'
+$env:PUBLIC_BASE_URL='http://192.168.15.4:4174'
+npm.cmd start
+```
+
+Abra o painel da gerencia pela mesma origem LAN e use **Ver QR** para obter o SVG. QRs que ja codificam `127.0.0.1` precisam ser gerados novamente para atualizar o endereco; o token estavel do cartao nao muda. O celular precisa estar na mesma rede local.
+
 ## Fluxos disponíveis
 
 - Cliente abre cardápio sem conta pelo QR da mesa. O primeiro acesso cria uma comanda vazia e os próximos escaneamentos entram na mesma comanda ativa, sem código manual. Pode pedir festival, enviar pedidos, acompanhar o total estimado e chamar atendimento.
