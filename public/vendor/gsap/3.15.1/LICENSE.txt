@@ -1,0 +1,4 @@
+﻿MesaFlow bundles GSAP 3.15.1 (GreenSock Animation Platform) for the customer landing proof of concept.
+The GSAP standard no-charge license, including commercial-use terms, is available at:
+https://gsap.com/standard-license
+ScrollTrigger is distributed as part of GSAP.
