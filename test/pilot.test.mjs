@@ -60,13 +60,13 @@ test('demonstracao mantem duas promocoes ativas e aplica temaki cortesia ao fest
   assert.equal(estimate.data.festivalGuests,1);assert.equal(temakiLine.freeQuantity,2);assert.equal(temakiLine.lineTotalCents,3290);assert.equal(estimate.data.totalCents,12280);
 });
 
-test('start page separates clean and operational demo flows',async()=>{
+test('landing pública orienta acesso por QR e cardápio não expõe comandas',async()=>{
   const page=await fetch(base+'/'),html=await page.text();assert.equal(page.status,200);assert.match(html,/app\.js/);
-  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});
-  for(const code of ['KOI-D01','KOI-D02','KOI-D03'])assert.ok(state.data.tabs.some(tab=>tab.code===code));
-  assert.ok(state.data.orders.some(order=>order.status==='new'));assert.ok(state.data.orders.some(order=>order.status==='preparing'));assert.ok(state.data.orders.some(order=>order.status==='ready'));
-  assert.ok(state.data.calls.some(call=>call.tab_code==='KOI-D02'&&call.status==='open'));
-  const clean=await request(await publicTabPath('KOI-101'));assert.equal(clean.data.orders.length,0);
+  const landing=await request('/api/public/koi-sushi/landing');assert.equal(landing.response.status,200);assert.equal(landing.data.qrMode,'table');assert.equal(landing.data.restaurant.slug,'koi-sushi');assert.ok(landing.data.categories.length);assert.ok(landing.data.products.length);assert.ok(Array.isArray(landing.data.promotions));
+  for(const key of ['tabs','orders','calls','totalCents','customerToken'])assert.equal(Object.hasOwn(landing.data,key),false,`landing não deve expor ${key}`);
+  assert.equal((await request('/api/public/restaurante-inexistente/landing')).response.status,404);
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');assert.match(app,/data-open-menu/);assert.match(app,/data-open-scanner/);assert.match(app,/data-story-step/);assert.match(app,/prefers-reduced-motion/);assert.match(app,/function openCustomerQrScanner/);assert.doesNotMatch(app,/data-demo-code/);
+  const db=new DatabaseSync(join(temp,'test.sqlite'));db.prepare("UPDATE restaurant_qr_settings SET qr_mode='cards' WHERE restaurant_id=(SELECT id FROM restaurants WHERE slug='koi-sushi')").run();db.close();const cards=await request('/api/public/koi-sushi/landing');assert.equal(cards.data.qrMode,'cards');const restore=new DatabaseSync(join(temp,'test.sqlite'));restore.prepare("UPDATE restaurant_qr_settings SET qr_mode='table' WHERE restaurant_id=(SELECT id FROM restaurants WHERE slug='koi-sushi')").run();restore.close();
 });
 
 test('customer, team and management routes load directly; old QR links redirect',async()=>{

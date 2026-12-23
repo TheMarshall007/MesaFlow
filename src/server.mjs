@@ -301,6 +301,14 @@ const server=createServer(async(req,res)=>{
         if(req.method==='POST'&&tableEntry[3]) {const input=await body(req),tab=db.prepare("SELECT customer_token FROM tabs WHERE restaurant_id=? AND table_id=? AND id=? AND status='open'").get(restaurant.id,table.id,Number(input.tabId));if(!tab)return fail(res,404,'Comanda não encontrada');return send(res,200,{state:'ready',customerToken:tab.customer_token});}
         return fail(res,405,'Método não permitido');
       }
+      const landing=path.match(/^\/api\/public\/([^/]+)\/landing$/);
+      if(landing&&req.method==='GET') {
+        const restaurant=restaurantBySlug(landing[1]);if(!restaurant)return fail(res,404,'Restaurante não encontrado');
+        const qrMode=db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode||'table';
+        const categories=db.prepare('SELECT id,name,sort_order FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurant.id);
+        const products=db.prepare('SELECT id,category_id,name,description,price_cents,kind,image_path FROM products WHERE restaurant_id=? AND available=1 ORDER BY category_id,id').all(restaurant.id).map(product=>({...product,imageUrl:product.image_path?.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${product.id}/image`:product.image_path}));
+        return send(res,200,{restaurant:{slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color},qrMode,categories,products,promotions:activePromotions(restaurant.id)});
+      }
       const cardEntry=path.match(/^\/api\/public\/([^/]+)\/card\/([^/]+)$/);
       if(cardEntry&&req.method==='GET') {
         const restaurant=restaurantBySlug(cardEntry[1]);if(!restaurant)return fail(res,404,'Restaurante nao encontrado');
