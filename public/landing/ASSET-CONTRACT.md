@@ -1,20 +1,23 @@
-# Contrato dos assets cinematográficos
+# Assets da narrativa 2.5D
 
-O manifesto inicial fica em `asset-manifest.js`. Ele reserva quatro combinações independentes: QR fixo na mesa ou cartão, cada uma em enquadramento desktop e mobile. Uma variante sem arquivo deve continuar marcada como `pending`, com `video` e `poster` iguais a `null`.
+Coloque os nove arquivos WebP em `public/images/landing/`, com estes nomes exatos:
 
-## Entrega dos arquivos
+| Cena | Arquivo | Proporção inicial |
+| --- | --- | ---: |
+| Hero / ambiente | `hero-restaurant.webp` | 8:5 |
+| 01 / recepção | `scene-01-welcome.webp` | 5:4 |
+| 02 / QR fixo na mesa | `scene-02-qr-table.webp` | 5:4 |
+| 02 / cartão físico | `scene-02-qr-card.webp` | 5:4 |
+| 03 / cardápio | `scene-03-menu.webp` | 5:4 |
+| 04 / pedido | `scene-04-order.webp` | 5:4 |
+| 05 / cozinha | `scene-05-kitchen.webp` | 5:4 |
+| 06 / entrega | `scene-06-delivery.webp` | 5:4 |
+| 07 / experiência | `scene-07-enjoy.webp` | 5:4 |
 
-- Vídeo MP4 com H.264 e áudio removido, otimizado para reprodução inline; entregar também WebM quando disponível.
-- Poster JPEG ou WebP com a mesma proporção do vídeo. Alvo de até 2 MB para o poster e até 12 MB por vídeo.
-- Desktop: 1920 × 1080, 16:9. Mobile: 1080 × 1920, 9:16. Não entregar uma composição que precise ser esticada para caber.
-- Duração recomendada: 8 a 12 segundos. Movimento humano natural deve ficar pré-renderizado no vídeo; a timeline controla o enquadramento e a entrada do cardápio.
-- Reservar áreas limpas ao redor da tela e manter o smartphone visível, em orientação estável, entre os frames de transição. A interface que aparecer no aparelho será renderizada pelo MesaFlow.
-- Exportar sem texto, QR legível, logotipo ou interface inventada sobre a tela do aparelho. A marca e o cardápio são sobrepostos pelo site.
+As proporções são valores iniciais do manifesto e podem ser atualizadas com a arte aprovada. Exportar em WebP com transparência, sem borda desenhada na imagem. O navegador preserva a proporção e usa `contain`; não esticar a arte para preencher uma caixa.
 
-## Metadados
+Os três personagens oficiais (garçom, cliente e sushiman) devem manter identidade, escala, materiais e iluminação coerentes em todas as cenas. Os personagens não são desenhados no frontend. Cada cena é uma composição estática exportada externamente; o cliente pode reaparecer em mais de uma composição.
 
-`frame.width` e `frame.height` descrevem o arquivo original. `phone.aspectRatio` é largura dividida pela altura do aparelho. `start` e `end` são caixas normalizadas do aparelho no frame, cada valor entre 0 e 1; origem no canto superior esquerdo. `screen` é a caixa da tela como fração da caixa do aparelho e não do frame. `transition.start` e `transition.end` são os pontos de 0 a 1 da timeline em que a tela HTML começa a aparecer e termina de assumir a composição.
+O hero carrega com prioridade. Ilustrações abaixo da dobra usam carregamento lazy. Enquanto o arquivo está ausente, `?landingDebug=1` mostra um placeholder abstrato com a cena identificada. Fora do modo de desenvolvimento, uma ilustração indisponível é removida e o texto reflui sem deixar um espaço de imagem vazio.
 
-O HTML ocupa a mesma caixa do aparelho. A camada da tela aplica `screen` por dentro dessa caixa e começa sua transição antes da carcaça HTML. Isso deixa o vídeo visível enquanto o cardápio real do MesaFlow se sobrepõe à tela, antes da troca completa pelo smartphone demonstrativo.
-
-Cada variante pode ser publicada isoladamente: preencher `video`, `poster` e `status: 'ready'` somente para o asset aprovado. As outras variantes podem seguir pendentes e continuam usando o placeholder neutro.
+O manifesto e a escolha de variante ficam em `public/landing/scene-assets.js`. A cena 02 seleciona mesa ou cartão conforme a configuração existente do restaurante. As demais cenas não dependem desse modo.
