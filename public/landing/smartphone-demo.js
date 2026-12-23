@@ -10,7 +10,10 @@ function renderMenu(host,{restaurant,categories,products,compact=false}){
 }
 
 export function mountReadOnlyMenu(host,options){return renderMenu(host,options);}
-export function mountSmartphoneDemo(host,{restaurant,categories,products}){
+export function mountSmartphoneFrame(host){
   host.innerHTML='<div class="demo-phone" aria-label="Demonstração interativa do cardápio"><div class="demo-phone-hardware"><span class="demo-phone-speaker"></span><span class="demo-phone-camera"></span></div><div class="demo-phone-screen" data-demo-screen></div></div>';
-  const menu=renderMenu(host.querySelector('[data-demo-screen]'),{restaurant,categories,products});return {destroy(){menu.destroy();host.replaceChildren();}};
+  return {screen:host.querySelector('[data-demo-screen]'),destroy(){host.replaceChildren();}};
+}
+export function mountSmartphoneDemo(host,{restaurant,categories,products}){
+  const phone=mountSmartphoneFrame(host),menu=renderMenu(phone.screen,{restaurant,categories,products});return {destroy(){menu.destroy();phone.destroy();}};
 }
