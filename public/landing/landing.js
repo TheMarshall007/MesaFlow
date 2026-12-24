@@ -14,11 +14,6 @@ export async function mountLanding({app,slug,api,esc,applyBrandTheme}){
     if(button.dataset.storyAction==='catalogue')app.querySelector('#landing-catalogue')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
     if(button.dataset.storyAction==='qr')document.dispatchEvent(new CustomEvent('mesaflow:open-qr-scanner',{detail:{qrMode}}));
   }));
-  app.querySelectorAll('[data-demo-call]').forEach(button=>button.addEventListener('click',()=>{
-    const simulated=button.dataset.simulated!=='true',status=button.closest('[data-service-demo]')?.querySelector('.service-demo-status');
-    button.dataset.simulated=String(simulated);button.textContent=simulated?'Solicitação de exemplo':'Solicitar atendimento';
-    if(status)status.textContent=simulated?'Exemplo concluído. Nenhum chamado real foi enviado.':'Prévia interativa. Nenhum chamado será enviado.';
-  }));
   const motion=await enhanceLandingStory(app.querySelector('[data-landing-story]'),{reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});
   return {data,qrMode,cast,destroy(){motion.destroy();phoneInstances.forEach(phone=>phone.destroy());fullMenu.destroy();}};
 }

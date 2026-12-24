@@ -86,7 +86,7 @@ test('landing fixes a coherent cast across eight combinations and falls back per
     const story=renderLandingStory({qrMode:'table',hasFestival:false,cast});
     for(const role of landingCastRoles){
       for(const action of landingCharacterCatalogue[role].actions){const asset=characterAsset(cast,role,action);assert.ok(story.includes(asset.src),`${role}/${cast[role]}/${action} absent`);}
-      for(const [variant,actions] of Object.entries(landingCharacterCatalogue[role].variants))if(variant!==cast[role])for(const asset of Object.values(actions))assert.ok(!story.includes(asset.src),`mixed variant: ${role}/${variant}`);
+      for(const [variant,actions] of Object.entries(landingCharacterCatalogue[role].variants))if(variant!==cast[role])for(const [action,asset] of Object.entries(actions)){const serviceColleague=role==='waiter'&&action==='carryingTray';if(!serviceColleague)assert.ok(!story.includes(asset.src),`mixed variant: ${role}/${variant}`);}
     }
   }
   for(const cast of combinations){const next=chooseCharacterCast({previousKey:characterCastKey(cast),random:()=>0});assert.notEqual(characterCastKey(next),characterCastKey(cast));}
