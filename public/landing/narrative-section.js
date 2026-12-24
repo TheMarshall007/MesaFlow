@@ -13,19 +13,21 @@ function artwork(scene,hero=false){
   return `<figure class="story-art story-art--${esc(scene.id)}" data-story-art aria-label="Ilustração da cena">${scene.layers.map(layer=>renderLayer(layer,{hero,baseline,visibleHeight:layer.slot==='customer'&&['welcome','landing-hero','request-service'].includes(scene.id) ? 0.77 : 1})).join('')}</figure>`;
 }
 
-function serviceDemo(){return `<div class="service-demo" data-service-demo><p class="service-demo-kicker">PELO CELULAR</p><button class="call-button service-demo-button" type="button" data-demo-call aria-describedby="service-demo-note">Solicitar atendimento</button><p class="service-demo-status" id="service-demo-note" aria-live="polite">Prévia interativa. Nenhum chamado será enviado.</p></div>`;}
+function serviceDemo(){return `<div class="service-demo" data-service-demo><div class="service-steps"><p><strong>1 · O problema</strong><span>Você tenta chamar enquanto o atendente está ocupado.</span></p><p><strong>2 · Pelo celular</strong><span>Peça atendimento sem precisar levantar a mão.</span></p></div><p class="service-demo-kicker">PRÉVIA DO APLICATIVO</p><button class="call-button service-demo-button" type="button" data-demo-call aria-describedby="service-demo-note">Solicitar atendimento</button><p class="service-demo-status" id="service-demo-note" aria-live="polite">Toque para simular a confirmação. Nenhum chamado será enviado.</p></div>`;}
 
 function serviceModes(modes=[]){
   if(!modes.length)return '';
-  return `<div class="story-modes" data-story-reveal>${modes.map(mode=>`<article class="story-mode"><p class="story-mode-label">${esc(mode.label)}</p><p>${esc(mode.description)}</p></article>`).join('')}</div>`;
+  return `<div class="story-modes" data-story-reveal>${modes.map(mode=>`<article class="story-mode">${mode.image?`<img class="story-mode-photo" src="${esc(mode.image)}" alt="${esc(mode.imageAlt||mode.label)}" loading="lazy" decoding="async">`:''}<p class="story-mode-label">${esc(mode.label)}</p><p>${esc(mode.description)}</p></article>`).join('')}</div>`;
 }
 
 export function renderNarrativeSection(scene,{hero=false,closing=false}={}){
   const classes=['story-section',`story-section--${hero?'hero':closing?'closing':scene.layout}`,`story-section--${scene.align||'center'}`];
   const layers=artwork(scene,hero);
-  const phone=scene.interactive?`<div class="story-phone-wrap" data-story-reveal><div class="story-phone-halo" aria-hidden="true"></div><div class="story-phone-mount" data-phone-mount></div></div>`:'';
-  const media=scene.interactive?`<div class="story-showcase" data-story-reveal>${layers}${phone}</div>`:layers;
+  const phone=scene.interactive||scene.demo?`<div class="story-phone-wrap" data-story-reveal><div class="story-phone-halo" aria-hidden="true"></div><div class="story-phone-mount" data-phone-mount data-demo-mode="${esc(scene.demo||'menu')}"></div></div>`:'';
+  const transition=scene.transition?`<div class="story-transition-art" data-story-transition>${layers}${artwork({...scene,id:`${scene.id}-solution`,layers:scene.solutionLayers})}</div>`:'';
+  const media=scene.interactive?`<div class="story-showcase" data-story-reveal>${layers}${phone}</div>`:scene.demo?`<div class="story-demo-showcase" data-story-reveal>${phone}</div>`:scene.transition?transition:layers;
   const modes=scene.modes?serviceModes(scene.modes):'';
   const actions=scene.actions||[];
-  return `<section class="${classes.join(' ')}" id="${esc(scene.id)}" data-story-section><div class="story-section-inner"><div class="story-copy" data-story-reveal>${scene.number?`<p class="story-number">${esc(scene.number)}</p>`:''}<p class="eyebrow">${esc(scene.eyebrow||'NA CASA')}</p><h2>${esc(scene.title)}</h2><p class="story-description">${esc(scene.description)}</p>${scene.serviceDemo?serviceDemo():''}${actions.length?`<div class="story-actions">${actions.map(action=>`<button class="button ${action.primary?'primary':'ghost'}" type="button" data-story-action="${esc(action.id)}">${esc(action.label)}</button>`).join('')}</div>`:''}</div>${modes}${media}</div></section>`;
+  const title=Array.isArray(scene.title)?scene.title.map(line=>`<span>${esc(line)}</span>`).join(''):esc(scene.title);
+  return `<section class="${classes.join(' ')}" id="${esc(scene.id)}" data-story-section><div class="story-section-inner"><div class="story-copy" data-story-reveal>${scene.number?`<p class="story-number">${esc(scene.number)}</p>`:''}<p class="eyebrow">${esc(scene.eyebrow||'NA CASA')}</p><h2>${title}</h2><p class="story-description">${esc(scene.description)}</p>${scene.serviceDemo?serviceDemo():''}${actions.length?`<div class="story-actions">${actions.map(action=>`<button class="button ${action.primary?'primary':'ghost'}" type="button" data-story-action="${esc(action.id)}">${esc(action.label)}</button>`).join('')}</div>`:''}</div>${modes}${media}</div></section>`;
 }
