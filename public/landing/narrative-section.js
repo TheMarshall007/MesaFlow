@@ -1,8 +1,22 @@
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
+function renderLayer(layer,{hero=false,baseline=layer.asset.visibleBounds?.bottom??1,visibleHeight=1}={}){
+  const asset=layer.asset;
+  const shift=Math.max(0,(baseline-(asset.visibleBounds?.bottom??baseline))*visibleHeight*100);
+  return `<div class="story-slot story-slot--${esc(layer.slot)}" style="--baseline-shift:-${shift.toFixed(2)}%" data-story-slot><div class="story-motion" data-story-motion data-enter="${esc(layer.enter||'up')}"><div class="story-parallax"><img src="${esc(asset.src)}" alt="${esc(asset.alt)}" width="${asset.width}" height="${asset.height}" ${hero?'fetchpriority="high"':'loading="lazy"'} decoding="async" data-story-layer></div>${layer.object?`<div class="story-object story-object--${esc(layer.object.slot)}"><img src="${esc(layer.object.asset.src)}" alt="${esc(layer.object.asset.alt)}" width="${layer.object.asset.width}" height="${layer.object.asset.height}" loading="lazy" decoding="async"></div>`:''}</div></div>`;
+}
+
 function artwork(scene,hero=false){
-  if(!scene.images?.length)return '';
-  return `<figure class="story-art" data-story-art aria-label="Ilustração da cena">${scene.images.map(({asset,position})=>`<img class="story-layer story-layer--${esc(position)}" src="${esc(asset.src)}" alt="${esc(asset.alt)}" width="${asset.width}" height="${asset.height}" ${hero?'fetchpriority="high"':'loading="lazy"'} decoding="async" data-story-layer>`).join('')}</figure>`;
+  if(!scene.layers?.length)return '';
+  const baseline=Math.max(...scene.layers.map(layer=>layer.asset.visibleBounds?.bottom??1));
+  return `<figure class="story-art story-art--${esc(scene.id)}" data-story-art aria-label="Ilustração da cena">${scene.layers.map(layer=>renderLayer(layer,{hero,baseline,visibleHeight:layer.slot==='customer'&&['welcome','landing-hero','request-service'].includes(scene.id) ? 0.77 : 1})).join('')}</figure>`;
+}
+
+function serviceDemo(){return `<div class="service-demo" data-service-demo><p class="service-demo-kicker">PELO CELULAR</p><button class="call-button service-demo-button" type="button" data-demo-call aria-describedby="service-demo-note">Solicitar atendimento</button><p class="service-demo-status" id="service-demo-note" aria-live="polite">Prévia interativa. Nenhum chamado será enviado.</p></div>`;}
+
+function serviceModes(modes=[]){
+  if(!modes.length)return '';
+  return `<div class="story-modes" data-story-reveal>${modes.map(mode=>`<article class="story-mode"><p class="story-mode-label">${esc(mode.label)}</p><p>${esc(mode.description)}</p></article>`).join('')}</div>`;
 }
 
 export function renderNarrativeSection(scene,{hero=false,closing=false}={}){
@@ -10,6 +24,7 @@ export function renderNarrativeSection(scene,{hero=false,closing=false}={}){
   const layers=artwork(scene,hero);
   const phone=scene.interactive?`<div class="story-phone-wrap" data-story-reveal><div class="story-phone-halo" aria-hidden="true"></div><div class="story-phone-mount" data-phone-mount></div></div>`:'';
   const media=scene.interactive?`<div class="story-showcase" data-story-reveal>${layers}${phone}</div>`:layers;
+  const modes=scene.modes?serviceModes(scene.modes):'';
   const actions=scene.actions||[];
-  return `<section class="${classes.join(' ')}" id="${esc(scene.id)}" data-story-section><div class="story-section-inner"><div class="story-copy" data-story-reveal>${scene.number?`<p class="story-number">${esc(scene.number)}</p>`:''}<p class="eyebrow">${esc(scene.eyebrow||'NA CASA')}</p><h2>${esc(scene.title)}</h2><p class="story-description">${esc(scene.description)}</p>${actions.length?`<div class="story-actions">${actions.map(action=>`<button class="button ${action.primary?'primary':'ghost'}" type="button" data-story-action="${esc(action.id)}">${esc(action.label)}</button>`).join('')}</div>`:''}</div>${media}</div></section>`;
+  return `<section class="${classes.join(' ')}" id="${esc(scene.id)}" data-story-section><div class="story-section-inner"><div class="story-copy" data-story-reveal>${scene.number?`<p class="story-number">${esc(scene.number)}</p>`:''}<p class="eyebrow">${esc(scene.eyebrow||'NA CASA')}</p><h2>${esc(scene.title)}</h2><p class="story-description">${esc(scene.description)}</p>${scene.serviceDemo?serviceDemo():''}${actions.length?`<div class="story-actions">${actions.map(action=>`<button class="button ${action.primary?'primary':'ghost'}" type="button" data-story-action="${esc(action.id)}">${esc(action.label)}</button>`).join('')}</div>`:''}</div>${modes}${media}</div></section>`;
 }
