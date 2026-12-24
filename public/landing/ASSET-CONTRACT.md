@@ -1,39 +1,40 @@
-# Contrato de composição 2.5D
+# Catálogo de personagens da landing MesaFlow
 
-## Originais e arquivos publicados
+## Origem e publicação
 
-Os PNGs de origem ficam em `assets/` na raiz de `MesaFlow-App`; as versões WebP otimizadas são publicadas em `public/images/landing/`. Para regenerar os WebP após trocar uma origem, rode `node scripts/prepare-landing-assets.mjs`.
+Os PNGs originais ficam em `assets/` na raiz de `MesaFlow-App`. Os WebP otimizados ficam em `public/images/landing/`. Gere ou atualize as cópias com `node scripts/prepare-landing-assets.mjs`.
 
-| Cena | PNG de origem | Dimensões | Área visível aproximada no PNG |
-| --- | --- | ---: | ---: |
-| Cliente recebido à mesa | `scene-01-welcome-customer-seated-facing-left.png` | 1312 × 1199 | x 5,5–94,1%; y 1,1–98,3% |
-| Garçom se aproximando | `scene-01-welcome-waiter-facing-right.png` | 1024 × 1536 | x 15,3–87,7%; y 0,7–99,3% |
-| Cliente escaneando | `scene-02-qr-scan-customer-seated-facing-left.png` | 1312 × 1199 | x 5,3–94,1%; y 1,1–98,3% |
-| Suporte de QR para mesa | `scene-02-qr-scan-table-card.png` | 1312 × 1199 | x 17,3–82,9%; y 9,3–89,7% |
-| Cliente consultando o celular | `scene-03-menu-customer-browsing-facing-left.png` | 1312 × 1199 | x 4,0–96,7%; y 1,5–99,1% |
-| Garçom com bebidas | `scene-04-call-waiter-carrying-tray.png` | 1024 × 1536 | x 6,5–87,3%; y 0,7–99,1% |
-| Cliente sinalizando atendimento | `scene-04-call-waiter-customer-raised-hand.png` | 1312 × 1199 | x 5,4–94,7%; y 0,8–99,1% |
-| Sushiman preparando temaki | `scene-05-kitchen-sushi-chef-preparing-temaki.png` | 1024 × 1536 | x 11,3–93,6%; y 1,0–99,4% |
-| Cliente comendo sushi | `scene-07-enjoy-customer-eating-sushi.png` | 1312 × 1199 | x 5,3–94,4%; y 0,8–98,5% |
+Os arquivos sem sufixo são `v01`; os arquivos com `-v02` são `v02`.
 
-Os limites são obtidos pelos pixels alfa e arredondados para porcentagens. O CSS preserva o canvas e a proporção de cada arquivo com `object-fit: contain`. Nas composições de recepção e atendimento, o garçom ocupa 100% da altura do grupo e o cliente sentado 77%; considerando os pixels visíveis, o garçom fica aproximadamente 32% mais alto. Os dois slots usam a mesma linha de base, corrigida pela margem transparente inferior de cada PNG.
+| Papel | Ações | Exemplos de origem |
+| --- | --- | --- |
+| Cliente | `welcome`, `qrScan`, `browsing`, `callWaiter`, `enjoy` | `scene-01-welcome-customer-seated-facing-left[-v02].png` e arquivos equivalentes de QR, menu, chamado e refeição |
+| Atendimento | `welcome`, `carryingTray` | `scene-01-welcome-waiter-facing-right[-v02].png`, `scene-04-call-waiter-carrying-tray[-v02].png` |
+| Cozinha | `preparing` | `scene-05-kitchen-sushi-chef-preparing-temaki[-v02].png` |
+| Compartilhado | `qrTableCard` | `scene-02-qr-scan-table-card.png` |
 
-## Coordenadas e animação
+Os PNGs têm dimensões iguais entre variantes do mesmo papel/ação, mas diferenças pequenas na área alfa visível. O manifesto guarda os limites normalizados da silhueta. A posição corrige a linha de base pela margem transparente, e cada asset pode definir escala própria sem duplicar as cenas.
 
-Cada cena tem seu próprio `story-art` como sistema de coordenadas. `story-slot` controla posição, escala e profundidade. A caixa interna `story-motion` recebe a entrada do GSAP e a caixa `story-parallax` recebe somente o deslocamento sutil de rolagem. Assim, animação não sobrescreve as coordenadas de composição.
+## Configuração e sorteio
 
-Na recepção, o garçom fica à esquerda, virado para a direita; a mesa e o cliente sentado ficam ao centro/direita, com o cliente virado para o garçom. No atendimento, o garçom carregando bebidas permanece à esquerda do cliente que levantou a mão. Os assets não são espelhados.
+`character-assets.js` centraliza papel, variante, ação, caminho, proporção, área visível e escala. Uma variante só é elegível se tiver todas as ações obrigatórias daquele papel. Para cadastrar `v03`, adicione seus assets nessa tabela; o catálogo e o sorteio descobrem a variante completa automaticamente.
 
-O suporte de QR é filho do slot do cliente na cena `qr-code`, então `left`, `top` e escala são relativos à imagem do cliente. A base fica sobre a área do tampo da mesa. No modo `cards`, o suporte de mesa não é mostrado; o texto orienta o cartão entregue pela equipe.
+`character-cast.js` enumera as combinações completas e sorteia uma variante independente para cliente, atendimento e cozinha. Com as duas variantes atuais por papel, são oito combinações. A chave anterior é registrada em `sessionStorage` por slug de restaurante; a combinação exata anterior é excluída do sorteio seguinte quando existe alternativa.
 
-## Story e ações
+O cast é resolvido uma vez em `mountLanding`, antes de renderizar o storytelling e inicializar GSAP/ScrollTrigger. Redimensionamento, scroll e refresh de ScrollTrigger não selecionam personagens novamente. Gerência não participa porque não há cena administrativa.
 
-A sequência é: recepção, QR, escolha entre à la carte/festival, exploração do cardápio, pedido, solicitação de atendimento, acompanhamento/comanda e refeição. A seção de entrega foi removida porque poderia sugerir que itens do festival são levados à mesa. O festival é descrito como consumo à vontade do buffet, com itens adicionais solicitados pelo aplicativo conforme a oferta da casa.
+Antes da renderização, são carregadas as ações da variante escolhida. Se alguma falhar, a função tenta outra variante completa daquele papel. O fallback troca o conjunto inteiro do papel, nunca uma pose isolada; as variantes que não foram escolhidas não são solicitadas pelo navegador.
 
-A demonstração de solicitação reutiliza o estilo do controle de atendimento e apenas altera texto local. Não envia chamado. O smartphone e o catálogo público compartilham os cards de produto; categorias e detalhes são consultivos, sem operações de comanda.
+## Composição e animação
 
-## Responsividade e falhas de asset
+Cada cena usa um `story-art` como sistema de coordenadas. `story-slot` posiciona e escala o papel; `story-motion` recebe as entradas GSAP; `story-scale` aplica ajuste próprio do asset; `story-parallax` recebe somente o deslocamento sutil de rolagem. Essa separação mantém a composição estável durante e depois das animações. Não há espelhamento dos personagens.
 
-As cenas reduzem para fluxo vertical no mobile. Assets e textos não dependem de GSAP para ficar visíveis; o conteúdo permanece após a animação e respeita `prefers-reduced-motion`. Imagens abaixo da dobra usam carregamento lazy. Em caso de falha, somente a camada afetada é removida e o espaço da ilustração colapsa quando nenhuma camada restar.
+Na recepção, o garçom/garçonete fica à esquerda e cliente à direita; os dois compartilham a linha de base. Na cena de atendimento, a pessoa do atendimento com bandeja passa à esquerda do cliente. O QR de mesa fica ancorado no slot da imagem de QR scan do cliente. Smartphone, catálogo, textos e QR continuam compartilhados entre variantes.
 
-Foi fornecido um suporte de QR de mesa, mas não uma ilustração separada do cartão físico. O modo `cards` usa a imagem do cliente escaneando e orientação textual até que essa variante seja entregue.
+## Limitações conhecidas
+
+Não há uma variante de cartão físico diferente do suporte de QR de mesa, nem personagem de gerência presente em uma cena da landing. No modo `cards`, permanece a orientação textual e a placa de mesa fica oculta. A gerência não é incluída no sorteio.
+
+## Movimento reduzido e responsividade
+
+Assets e copy ficam visíveis sem GSAP. A landing respeita `prefers-reduced-motion`, mantém scroll nativo e empilha as composições em telas estreitas. As falhas de todas as variantes de um papel removem somente esse papel; o restante da narrativa permanece disponível.
