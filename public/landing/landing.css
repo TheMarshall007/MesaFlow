@@ -53,3 +53,8 @@
 .story-section--hero .story-copy h2{font-size:clamp(54px,6.2vw,96px)}.story-section--hero .story-copy h2 span{display:block;white-space:nowrap}
 @media(max-width:980px){.story-section--hero .story-copy h2{font-size:clamp(46px,6vw,60px)}}
 @media(max-width:700px){.story-section--hero .story-copy h2{font-size:clamp(45px,12vw,64px)}}
+.story-section--closing .story-section-inner{justify-items:center}
+.story-section--closing .story-copy{width:100%;max-width:1240px;justify-self:center}
+.story-section--closing .story-copy h2{max-width:none;font-size:clamp(46px,5vw,78px);white-space:nowrap}
+@media(max-width:700px){.story-section--closing .story-copy h2{font-size:clamp(40px,10vw,54px);white-space:normal}}
+@media(max-width:700px){.story-section--closing .story-section-inner{padding-inline:18px}}
