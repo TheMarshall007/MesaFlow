@@ -4,8 +4,8 @@ import {enhanceLandingStory,renderLandingStory} from './narrative-story.js';
 export async function mountLanding({app,slug,api,esc,applyBrandTheme}){
   if(!document.querySelector('link[data-landing-styles]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/landing/landing.css';link.dataset.landingStyles='';document.head.append(link);}
   const data=await api(`/api/public/${encodeURIComponent(slug)}/landing`),restaurant=data.restaurant;applyBrandTheme(restaurant);document.title=`${restaurant.name} · Cardápio e atendimento`;
-  const qrMode=data.qrMode==='cards'?'cards':'table',development=new URLSearchParams(location.search).get('landingDebug')==='1',phoneInstances=[];
-  app.innerHTML=renderLandingStory({qrMode,development});
+  const qrMode=data.qrMode==='cards'?'cards':'table',hasFestival=data.products.some(product=>product.kind==='festival'),phoneInstances=[];
+  app.innerHTML=renderLandingStory({qrMode,hasFestival});
   const fullMenu=mountReadOnlyMenu(app.querySelector('[data-full-menu]'),{restaurant,categories:data.categories,products:data.products});
   app.querySelectorAll('[data-phone-mount]').forEach(host=>phoneInstances.push(mountSmartphoneDemo(host,{restaurant,categories:data.categories,products:data.products})));
   app.querySelectorAll('[data-story-action]').forEach(button=>button.addEventListener('click',()=>{

@@ -1,17 +1,15 @@
-const asset=(filename,alt,width,height)=>({src:`/images/landing/${filename}`,alt,aspectRatio:width/height,width,height,format:'webp',transparent:true});
+const asset=(filename,alt,width,height)=>({src:`/images/landing/${filename}`,alt,width,height,aspectRatio:width/height,format:'webp',transparent:true});
 
 export const landingSceneAssets={
-  hero:asset('hero-restaurant.webp','Ilustração ampla do ambiente do restaurante',1920,1200),
-  welcome:asset('scene-01-welcome.webp','Garçom recebendo um cliente à mesa',1500,1200),
-  qrTable:asset('scene-02-qr-table.webp','Cliente usando o celular para escanear o QR Code fixo na mesa',1500,1200),
-  qrCard:asset('scene-02-qr-card.webp','Cliente escaneando o QR Code do cartão entregue pela equipe',1500,1200),
-  menu:asset('scene-03-menu.webp','Cliente conhecendo os pratos no celular',1500,1200),
-  order:asset('scene-04-order.webp','Cliente confirmando sua escolha no cardápio',1500,1200),
-  kitchen:asset('scene-05-kitchen.webp','Sushiman preparando um pedido na cozinha',1500,1200),
-  delivery:asset('scene-06-delivery.webp','Garçom servindo pratos ao cliente',1500,1200),
-  enjoy:asset('scene-07-enjoy.webp','Cliente aproveitando a refeição à mesa',1500,1200)
+  welcomeCustomer:asset('scene-01-welcome-customer-seated-facing-left.webp','Cliente acomodado à mesa',1312,1199),
+  welcomeWaiter:asset('scene-01-welcome-waiter-facing-right.webp','Garçom se aproximando para receber o cliente',1024,1536),
+  qrCustomer:asset('scene-02-qr-scan-customer-seated-facing-left.webp','Cliente usando o celular à mesa',1312,1199),
+  qrTableCard:asset('scene-02-qr-scan-table-card.webp','Suporte de mesa com QR Code',1312,1199),
+  menuCustomer:asset('scene-03-menu-customer-browsing-facing-left.webp','Cliente consultando o cardápio no celular',1312,1199),
+  waiterTray:asset('scene-04-call-waiter-carrying-tray.webp','Garçom levando bebidas até a mesa',1024,1536),
+  raisedHand:asset('scene-04-call-waiter-customer-raised-hand.webp','Cliente sinalizando que precisa de atendimento',1312,1199),
+  chef:asset('scene-05-kitchen-sushi-chef-preparing-temaki.webp','Sushiman preparando um temaki',1024,1536),
+  enjoying:asset('scene-07-enjoy-customer-eating-sushi.webp','Cliente aproveitando a refeição',1312,1199)
 };
 
 export const landingAssetFiles=Object.values(landingSceneAssets).map(({src,...metadata})=>({path:`public${src}`,src,...metadata}));
-
-export function qrSceneAsset(qrMode){return qrMode==='cards'?landingSceneAssets.qrCard:landingSceneAssets.qrTable;}

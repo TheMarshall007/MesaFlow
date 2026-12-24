@@ -1,3 +1,3 @@
-# Ilustrações da landing
+# Assets publicados da landing
 
-Disponibilize nesta pasta os nove WebP listados em [`../../landing/ASSET-CONTRACT.md`](../../landing/ASSET-CONTRACT.md). O desenvolvimento local usa placeholders abstratos enquanto os arquivos não existem.
+Os arquivos WebP desta pasta são versões otimizadas dos PNGs originais em `../../../assets/`. Consulte o [contrato dos assets](../../landing/ASSET-CONTRACT.md) e use `node scripts/prepare-landing-assets.mjs` para regenerar as cópias.
