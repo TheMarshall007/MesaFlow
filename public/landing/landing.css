@@ -60,16 +60,16 @@
 @media(max-width:700px){.story-section--closing .story-section-inner{padding-inline:18px}}
 
 /* Timed service request story */
-.story-service-visual{position:relative;width:100%;height:clamp(410px,40vw,570px);min-width:0;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 53% 82%,color-mix(in srgb,var(--gold) 8%,transparent),transparent 62%)}
+.story-service-visual{position:relative;width:116%;margin-left:-8%;height:clamp(410px,40vw,570px);min-width:0;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 53% 82%,color-mix(in srgb,var(--gold) 8%,transparent),transparent 62%)}
 .story-service-visual>.story-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible;background:none;opacity:0;visibility:hidden}
 .story-service-visual>[data-service-scene="problem"]{opacity:1;visibility:visible}
 .story-service-visual .story-art--request-service .story-slot--customer,.story-service-visual .story-art--service-waiting .story-slot--customer{left:0;width:100%;height:77%;z-index:1}
 .story-service-visual .story-art--service-arrival .story-slot--waiter{left:-17%;width:70%;height:100%;z-index:3}
 .story-service-visual .story-art--service-arrival .story-slot--customer{left:0;width:100%;height:77%;z-index:1}
-.story-service-visual .story-art--service-passers .story-slot--passer-right-to-left{left:61%;width:42%;height:88%;z-index:3}
+.story-service-visual .story-art--service-passers .story-slot--passer-right-to-left{left:59%;width:52%;height:100%;z-index:3}
 .story-service-visual .story-art--service-passers .story-slot--passer-left-to-right{left:-3%;width:42%;height:88%;z-index:3}
 .story-service-visual [data-service-passer]{opacity:0;visibility:hidden}
 .story-service-visual [data-service-passer="left-to-right"] img{transform:scaleX(-1)}
 .service-demo-button{transition:transform .12s ease,filter .12s ease,background-color .12s ease}
 .service-demo-button.is-demo-pressed{transform:translateY(1px);filter:brightness(1.13);background:color-mix(in srgb,var(--gold) 24%,var(--surface))}
-@media(max-width:700px){.story-service-visual{height:auto;aspect-ratio:1.16}.story-service-visual .story-art--service-passers .story-slot--passer-right-to-left{left:59%;width:45%;height:88%}.story-service-visual .story-art--service-passers .story-slot--passer-left-to-right{left:-6%;width:45%;height:88%}}
+@media(max-width:700px){.story-service-visual{width:100%;margin-left:0;height:auto;aspect-ratio:1.16}.story-service-visual .story-art--service-passers .story-slot--passer-right-to-left{left:59%;width:55%;height:100%}.story-service-visual .story-art--service-passers .story-slot--passer-left-to-right{left:-6%;width:45%;height:88%}}

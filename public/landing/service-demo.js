@@ -29,11 +29,11 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
       if(name===next){
         if(gsap&&!reducedMotion&&activeScene!==next){
           gsap.killTweensOf(node);
-          gsap.fromTo(node,{autoAlpha:0},{autoAlpha:1,duration:.42,ease:'power1.out',overwrite:true});
+          gsap.fromTo(node,{autoAlpha:0},{autoAlpha:1,duration:.78,ease:'power1.out',overwrite:true});
         }else if(!gsap||reducedMotion){node.style.opacity='1';node.style.visibility='visible';}
       }else if(gsap&&!reducedMotion){
         gsap.killTweensOf(node);
-        gsap.to(node,{autoAlpha:0,duration:.36,ease:'power1.out',overwrite:true});
+        gsap.to(node,{autoAlpha:0,duration:.72,ease:'power1.out',overwrite:true});
       }else{node.style.opacity='0';node.style.visibility='hidden';}
     }
     activeScene=next;
@@ -53,7 +53,7 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
     gsap.set(passersFrame,{autoAlpha:1});
     const tween=gsap.fromTo(passer,
       {xPercent:rightToLeft?110:-110,autoAlpha:0},
-      {xPercent:rightToLeft?-250:250,autoAlpha:1,duration:1.28,ease:'power1.inOut',overwrite:true,onComplete:()=>gsap.set(passer,{autoAlpha:0})}
+      {xPercent:rightToLeft?-250:250,autoAlpha:1,duration:2.8,ease:'power1.inOut',overwrite:true,onComplete:()=>gsap.set(passer,{autoAlpha:0})}
     );
     tweens.add(tween);
   }
@@ -83,16 +83,16 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
     stopPassers();
     setPhase('problem');
     if(!reducedMotion){
-      if(passers[0])schedule(()=>pass(passers[0]),180);
-      if(passers[1])schedule(()=>pass(passers[1]),1450);
+      if(passers[0])schedule(()=>pass(passers[0]),750);
+      if(passers[1])schedule(()=>pass(passers[1]),4100);
     }
-    schedule(()=>setPhase('sent'),2850);
-    schedule(()=>setPhase('claimed'),4300);
-    schedule(()=>setPhase('arrived'),5750);
+    schedule(()=>setPhase('sent'),7300);
+    schedule(()=>setPhase('claimed'),10100);
+    schedule(()=>setPhase('arrived'),12900);
     schedule(()=>{
       reset();
-      if(repeat&&visible)schedule(()=>startCycle({repeat:true}),750);
-    },7250);
+      if(repeat&&visible)schedule(()=>startCycle({repeat:true}),1000);
+    },17000);
   }
   const onClick=()=>{
     visible=true;
