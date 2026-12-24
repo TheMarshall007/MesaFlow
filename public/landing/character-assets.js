@@ -1,84 +1,55 @@
-const image=(filename,alt,width,height,visibleBounds,scale=1)=>({
-  src:`/images/landing/${filename}`,
-  alt,
-  width,
-  height,
-  visibleBounds,
-  scale,
-  format:'webp',
-  transparent:true
-});
+import {LANDING_ART_STYLE,landingArtStyles,resolveLandingArtStyle} from './art-style.js';
 
 const customerSize=[1312,1199];
 const waiterSize=[1024,1536];
-
-export const landingCharacterCatalogue={
+const definitions={
   customer:{
     actions:['welcome','qrScan','browsing','callWaiter','enjoy'],
-    variants:{
-      v01:{
-        welcome:image('scene-01-welcome-customer-seated-facing-left.webp','Cliente sentado recebendo a equipe',...customerSize,{left:.055,top:.011,right:.941,bottom:.983}),
-        qrScan:image('scene-02-qr-scan-customer-seated-facing-left.webp','Cliente consultando o QR Code no celular',...customerSize,{left:.053,top:.011,right:.941,bottom:.983}),
-        browsing:image('scene-03-menu-customer-browsing-facing-left.webp','Cliente explorando o cardápio no celular',...customerSize,{left:.040,top:.015,right:.967,bottom:.991}),
-        callWaiter:image('scene-04-call-waiter-customer-raised-hand.webp','Cliente levantando a mão para pedir atendimento',...customerSize,{left:.054,top:.008,right:.946,bottom:.991}),
-        enjoy:image('scene-07-enjoy-customer-eating-sushi.webp','Cliente aproveitando a refeição',...customerSize,{left:.053,top:.008,right:.943,bottom:.985})
-      },
-      v02:{
-        welcome:image('scene-01-welcome-customer-seated-facing-left-v02.webp','Cliente sentada recebendo a equipe',...customerSize,{left:.053,top:.011,right:.942,bottom:.982}),
-        qrScan:image('scene-02-qr-scan-customer-seated-facing-left-v02.webp','Cliente consultando o QR Code no celular',...customerSize,{left:.053,top:.010,right:.942,bottom:.984}),
-        browsing:image('scene-03-menu-customer-browsing-facing-left-v02.webp','Cliente explorando o cardápio no celular',...customerSize,{left:.037,top:.012,right:.968,bottom:.989}),
-        callWaiter:image('scene-04-call-waiter-customer-raised-hand-v02.webp','Cliente levantando a mão para pedir atendimento',...customerSize,{left:.053,top:.008,right:.947,bottom:.989}),
-        enjoy:image('scene-07-enjoy-customer-eating-sushi-v02.webp','Cliente aproveitando a refeição',...customerSize,{left:.053,top:.008,right:.948,bottom:.978})
-      }
-    }
+    files:{welcome:'scene-01-welcome-customer-seated-facing-left',qrScan:'scene-02-qr-scan-customer-seated-facing-left',browsing:'scene-03-menu-customer-browsing-facing-left',callWaiter:'scene-04-call-waiter-customer-raised-hand',enjoy:'scene-07-enjoy-customer-eating-sushi'},
+    alt:{welcome:['Cliente sentado recebendo a equipe','Cliente sentada recebendo a equipe'],qrScan:['Cliente consultando o QR Code no celular','Cliente consultando o QR Code no celular'],browsing:['Cliente explorando o cardápio no celular','Cliente explorando o cardápio no celular'],callWaiter:['Cliente levantando a mão para pedir atendimento','Cliente levantando a mão para pedir atendimento'],enjoy:['Cliente aproveitando a refeição','Cliente aproveitando a refeição']},
+    bounds:{welcome:[{left:.055,top:.011,right:.941,bottom:.983},{left:.053,top:.011,right:.942,bottom:.982}],qrScan:[{left:.053,top:.011,right:.941,bottom:.983},{left:.053,top:.010,right:.942,bottom:.984}],browsing:[{left:.040,top:.015,right:.967,bottom:.991},{left:.037,top:.012,right:.968,bottom:.989}],callWaiter:[{left:.054,top:.008,right:.946,bottom:.991},{left:.053,top:.008,right:.947,bottom:.989}],enjoy:[{left:.053,top:.008,right:.943,bottom:.985},{left:.053,top:.008,right:.948,bottom:.978}]}
   },
   waiter:{
     actions:['welcome','carryingTray'],
-    variants:{
-      v01:{
-        welcome:image('scene-01-welcome-waiter-facing-right.webp','Garçom se aproximando do cliente',...waiterSize,{left:.153,top:.007,right:.877,bottom:.993}),
-        carryingTray:image('scene-04-call-waiter-carrying-tray.webp','Garçom passando com bebidas na bandeja',...waiterSize,{left:.065,top:.007,right:.873,bottom:.991})
-      },
-      v02:{
-        welcome:image('scene-01-welcome-waiter-facing-right-v02.webp','Garçonete se aproximando do cliente',...waiterSize,{left:.189,top:.011,right:.883,bottom:.993}),
-        carryingTray:image('scene-04-call-waiter-carrying-tray-v02.webp','Garçonete passando com bebidas na bandeja',...waiterSize,{left:.065,top:.014,right:.886,bottom:.988})
-      }
-    }
+    files:{welcome:'scene-01-welcome-waiter-facing-right',carryingTray:'scene-04-call-waiter-carrying-tray'},
+    alt:{welcome:['Garçom se aproximando do cliente','Garçonete se aproximando do cliente'],carryingTray:['Garçom passando com bebidas na bandeja','Garçonete passando com bebidas na bandeja']},
+    bounds:{welcome:[{left:.153,top:.007,right:.877,bottom:.993},{left:.189,top:.011,right:.883,bottom:.993}],carryingTray:[{left:.065,top:.007,right:.873,bottom:.991},{left:.065,top:.014,right:.886,bottom:.988}]}
   },
   chef:{
-    actions:['preparing'],
-    variants:{
-      v01:{preparing:image('scene-05-kitchen-sushi-chef-preparing-temaki.webp','Sushiwoman preparando temaki',...waiterSize,{left:.113,top:.010,right:.936,bottom:.993})},
-      v02:{preparing:image('scene-05-kitchen-sushi-chef-preparing-temaki-v02.webp','Sushiman preparando temaki',...waiterSize,{left:.105,top:.014,right:.937,bottom:.994})}
-    }
+    actions:['preparing'],files:{preparing:'scene-05-kitchen-sushi-chef-preparing-temaki'},
+    alt:{preparing:['Sushiwoman preparando temaki','Sushiman preparando temaki']},
+    bounds:{preparing:[{left:.113,top:.010,right:.936,bottom:.993},{left:.105,top:.014,right:.937,bottom:.994}]}
   }
 };
 
-export const landingCastRoles=['customer','waiter','chef'];
-
-export function completeVariants(role){
-  const entry=landingCharacterCatalogue[role];
-  if(!entry)return [];
-  return Object.entries(entry.variants)
-    .filter(([,actions])=>entry.actions.every(action=>actions[action]?.src))
-    .map(([variant])=>variant)
-    .sort();
+function makeImage(style,role,action,variant,index){
+  const definition=definitions[role],suffix=variant==='v02'?'-v02':'';
+  const scale=landingArtStyles[style].sceneScale[role]??1;
+  return {src:`/images/landing/${style}/${definition.files[action]}${suffix}.webp`,alt:definition.alt[action][index],width:role==='customer'?customerSize[0]:waiterSize[0],height:role==='customer'?customerSize[1]:waiterSize[1],visibleBounds:definition.bounds[action][index],scale,format:'webp',transparent:true};
 }
 
-export function characterAsset(cast,role,action){
-  const variant=cast?.[role];
-  const entry=landingCharacterCatalogue[role];
+export const landingCastRoles=['customer','waiter','chef'];
+export const landingCharacterCatalogues=Object.fromEntries(Object.keys(landingArtStyles).map(style=>[style,Object.fromEntries(Object.entries(definitions).map(([role,definition])=>[role,{actions:definition.actions,variants:{v01:Object.fromEntries(definition.actions.map(action=>[action,makeImage(style,role,action,'v01',0)])),v02:Object.fromEntries(definition.actions.map(action=>[action,makeImage(style,role,action,'v02',1)]))}}]))]));
+export const landingCharacterCatalogue=landingCharacterCatalogues[LANDING_ART_STYLE];
+
+export function completeVariants(role,style=LANDING_ART_STYLE){
+  const entry=landingCharacterCatalogues[resolveLandingArtStyle(style)]?.[role];
+  if(!entry)return [];
+  return Object.entries(entry.variants).filter(([,actions])=>entry.actions.every(action=>actions[action]?.src)).map(([variant])=>variant).sort();
+}
+
+export function characterAsset(cast,role,action,style=LANDING_ART_STYLE){
+  style=resolveLandingArtStyle(style);
+  const variant=cast?.[role],entry=landingCharacterCatalogues[style]?.[role];
   if(!variant||!entry?.actions.includes(action))return null;
   const asset=entry.variants[variant]?.[action];
-  return asset?{...asset,role,variant,action}:null;
+  return asset?{...asset,role,variant,action,style}:null;
 }
 
-export const landingCharacterAssetFiles=Object.entries(landingCharacterCatalogue).flatMap(([role,entry])=>
-  Object.entries(entry.variants).flatMap(([variant,actions])=>Object.entries(actions).map(([action,asset])=>({
-    path:`public${asset.src}`,
-    ...asset,
-    role,
-    variant,
-    action
-  })))
-);
+export function landingCharacterAssetFilesForStyle(style=LANDING_ART_STYLE){
+  style=resolveLandingArtStyle(style);
+  return Object.entries(landingCharacterCatalogues[style]).flatMap(([role,entry])=>Object.entries(entry.variants).flatMap(([variant,actions])=>Object.entries(actions).map(([action,asset])=>({path:`public${asset.src}`,...asset,role,variant,action}))));
+}
+
+export const landingCharacterAssetFiles=landingCharacterAssetFilesForStyle();
+export const landingCharacterAssetFilesByStyle=Object.fromEntries(Object.keys(landingArtStyles).map(style=>[style,landingCharacterAssetFilesForStyle(style)]));

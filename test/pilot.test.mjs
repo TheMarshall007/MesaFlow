@@ -78,10 +78,21 @@ test('landing pública orienta acesso por QR e cardápio não expõe comandas',a
 });
 
 test('landing fixes a coherent cast across eight combinations and falls back per role',async()=>{
-  const {landingCharacterCatalogue,landingCastRoles,characterAsset}=await import('../public/landing/character-assets.js');
+  const {landingCharacterCatalogue,landingCharacterCatalogues,landingCharacterAssetFilesByStyle,landingCastRoles,characterAsset}=await import('../public/landing/character-assets.js');
+  const {LANDING_ART_STYLE,landingArtStyles}=await import('../public/landing/art-style.js');
   const {characterCastCombinations,characterCastKey,chooseCharacterCast,resolveLandingCharacterCast}=await import('../public/landing/character-cast.js');
-  const {renderLandingStory}=await import('../public/landing/narrative-story.js');
+  const {renderLandingStory}=await import('../public/landing/narrative-story.js');assert.match(renderLandingStory(),/data-art-style="stylized-3d"/);
   const combinations=characterCastCombinations();assert.equal(combinations.length,8);assert.deepEqual(landingCastRoles,['customer','waiter','chef']);
+  assert.equal(LANDING_ART_STYLE,'stylized-3d');assert.deepEqual(Object.keys(landingArtStyles).sort(),['semi-realistic','stylized-3d']);
+  for(const style of Object.keys(landingArtStyles)){
+    assert.equal(characterCastCombinations(landingCastRoles,style).length,8);
+    for(const asset of landingCharacterAssetFilesByStyle[style]){assert.ok(asset.src.startsWith(`/images/landing/${style}/`));const response=await fetch(base+asset.src);assert.equal(response.status,200,`asset ausente: ${asset.src}`);assert.match(response.headers.get('content-type'),/image\/webp/);}
+    for(const cast of characterCastCombinations(landingCastRoles,style)){
+      const story=renderLandingStory({cast,artStyle:style});assert.match(story,new RegExp(`data-art-style="${style}"`));
+      for(const role of landingCastRoles)for(const action of landingCharacterCatalogues[style][role].actions){const asset=characterAsset(cast,role,action,style);assert.ok(story.includes(asset.src),`${style}/${role}/${cast[role]}/${action} ausente`);assert.ok(asset.src.startsWith(`/images/landing/${style}/`));}
+      assert.ok(!story.includes(`/images/landing/${style==='stylized-3d'?'semi-realistic':'stylized-3d'}/`),`misturou estilo ${style}`);
+    }
+  }
   for(const cast of combinations){
     const story=renderLandingStory({qrMode:'table',hasFestival:false,cast});
     for(const role of landingCastRoles){
