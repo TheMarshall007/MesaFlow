@@ -63,9 +63,9 @@
 .story-service-visual{position:relative;width:100%;height:clamp(410px,40vw,570px);min-width:0;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 53% 82%,color-mix(in srgb,var(--gold) 8%,transparent),transparent 62%)}
 .story-service-visual>.story-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible;background:none;opacity:0;visibility:hidden}
 .story-service-visual>[data-service-scene="problem"]{opacity:1;visibility:visible}
-.story-service-visual .story-art--request-service .story-slot--customer,.story-service-visual .story-art--service-waiting .story-slot--customer{left:8%;width:100%;height:77%;z-index:1}
+.story-service-visual .story-art--request-service .story-slot--customer,.story-service-visual .story-art--service-waiting .story-slot--customer{left:0;width:100%;height:77%;z-index:1}
 .story-service-visual .story-art--service-arrival .story-slot--waiter{left:-17%;width:70%;height:100%;z-index:3}
-.story-service-visual .story-art--service-arrival .story-slot--customer{left:8%;width:100%;height:77%;z-index:1}
+.story-service-visual .story-art--service-arrival .story-slot--customer{left:0;width:100%;height:77%;z-index:1}
 .story-service-visual .story-art--service-passers .story-slot--passer-right-to-left{left:61%;width:42%;height:88%;z-index:3}
 .story-service-visual .story-art--service-passers .story-slot--passer-left-to-right{left:-3%;width:42%;height:88%;z-index:3}
 .story-service-visual [data-service-passer]{opacity:0;visibility:hidden}
