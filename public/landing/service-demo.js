@@ -10,6 +10,8 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
   const visual=root?.querySelector('[data-service-visual]');
   const button=demo?.querySelector('[data-demo-call]');
   const status=demo?.querySelector('.service-demo-status');
+  const progressBar=demo?.querySelector('[data-demo-progress]');
+  const progressFill=progressBar?.querySelector('[data-demo-progress-fill]');
   if(!demo||!visual||!button||!status)return {destroy(){}};
 
   const scenes=new Map([...visual.querySelectorAll('[data-service-scene]')].map(node=>[node.dataset.serviceScene,node]));
@@ -17,6 +19,7 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
   const passersFrame=scenes.get('passers');
   const timers=new Set();
   const tweens=new Set();
+  let progressTween=null,progressFrame=0,cycleStartedAt=0;
   let visible=false,activeScene='problem',destroyed=false;
 
   function schedule(callback,delay){
@@ -24,6 +27,34 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
     timers.add(timer);
   }
   function clearTimers(){for(const timer of timers)clearTimeout(timer);timers.clear();}
+  function renderProgress(value){
+    const percent=Math.max(0,Math.min(100,value));
+    if(progressBar)progressBar.setAttribute('aria-valuenow',String(Math.round(percent)));
+    if(progressFill)progressFill.style.width=`${percent}%`;
+  }
+  function stopProgress({reset=true}={}){
+    progressTween?.kill();progressTween=null;
+    if(progressFrame)cancelAnimationFrame(progressFrame);
+    progressFrame=0;
+    if(progressFill)progressFill.style.transition='none';
+    if(reset)renderProgress(0);
+  }
+  function startProgress(){
+    stopProgress();cycleStartedAt=performance.now();renderProgress(0);
+    if(reducedMotion||!progressFill)return;
+    if(gsap){
+      let tween;
+      tween=gsap.to(progressFill,{width:'100%',duration:22,ease:'none',onUpdate:()=>progressBar?.setAttribute('aria-valuenow',String(Math.round((tween?.progress()||0)*100)))});
+      progressTween=tween;
+      return;
+    }
+    const update=()=>{
+      const elapsed=(performance.now()-cycleStartedAt)/22000;
+      renderProgress(elapsed*100);
+      if(elapsed<1)progressFrame=requestAnimationFrame(update);
+    };
+    progressFrame=requestAnimationFrame(update);
+  }
   function setScene(next){
     for(const [name,node] of scenes){
       if(name===next){
@@ -52,8 +83,8 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
     const rightToLeft=passer.dataset.servicePasser==='right-to-left';
     gsap.set(passersFrame,{autoAlpha:1});
     const tween=gsap.fromTo(passer,
-      {xPercent:rightToLeft?110:-110,autoAlpha:0},
-      {xPercent:rightToLeft?-250:250,autoAlpha:1,duration:2.8,ease:'power1.inOut',overwrite:true,onComplete:()=>gsap.set(passer,{autoAlpha:0})}
+      {xPercent:rightToLeft?80:-80,autoAlpha:0},
+      {xPercent:rightToLeft?-188:180,autoAlpha:1,duration:5.6,ease:'power1.inOut',overwrite:true,onComplete:()=>gsap.set(passer,{autoAlpha:0})}
     );
     tweens.add(tween);
   }
@@ -70,29 +101,36 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
         :phase==='claimed'
           ?'Exemplo: a equipe está a caminho. Nenhum chamado real foi enviado.'
           :'Exemplo concluído. Nenhum chamado real foi enviado.';
+    if(reducedMotion){
+      const progressAtPhase={problem:0,sent:56,claimed:69,arrived:82};
+      renderProgress(progressAtPhase[phase]);
+    }
     const nextScene=phase==='problem'?'problem':phase==='arrived'?'arrival':'waiting';
     setScene(nextScene);
     if(phase!=='problem')stopPassers();
   }
-  function reset(){
+  function reset({complete=false}={}){
     stopPassers();
     setPhase('problem');
+    stopProgress({reset:!complete});
+    if(complete)renderProgress(100);
   }
   function startCycle({repeat=!reducedMotion}={}){
     clearTimers();
     stopPassers();
     setPhase('problem');
+    startProgress();
     if(!reducedMotion){
       if(passers[0])schedule(()=>pass(passers[0]),750);
-      if(passers[1])schedule(()=>pass(passers[1]),4100);
+      if(passers[1])schedule(()=>pass(passers[1]),6400);
     }
-    schedule(()=>setPhase('sent'),7300);
-    schedule(()=>setPhase('claimed'),10100);
-    schedule(()=>setPhase('arrived'),12900);
+    schedule(()=>setPhase('sent'),12200);
+    schedule(()=>setPhase('claimed'),15000);
+    schedule(()=>setPhase('arrived'),17800);
     schedule(()=>{
-      reset();
+      reset({complete:true});
       if(repeat&&visible)schedule(()=>startCycle({repeat:true}),1000);
-    },17000);
+    },22000);
   }
   const onClick=()=>{
     visible=true;
@@ -116,6 +154,6 @@ export function mountServiceDemo(root,{gsap=null,reducedMotion=false}={}){
   }
 
   return {destroy(){
-    destroyed=true;visible=false;clearTimers();stopPassers();observer?.disconnect();button.removeEventListener('click',onClick);
+    destroyed=true;visible=false;clearTimers();stopPassers();stopProgress();observer?.disconnect();button.removeEventListener('click',onClick);
   }};
 }
