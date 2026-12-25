@@ -2,6 +2,7 @@ import {renderProductCard} from './components/product-card.js';
 import {elapsedFromServerAnchor,formatKitchenElapsed} from './kitchen-timer.js';
 
 let serverClockAnchorMs=null,serverClockAnchorPerformance=0,kitchenTimerInterval=null,kitchenOrderSnapshot=null;
+let kitchenPrioritizeOldest=false,kitchenPriorityPreferenceSlug='';
 const kitchenChangedOrderIds=new Set();
 const kitchenChangedItemIds=new Set();
 const app=document.querySelector('#app'),loginDialog=document.querySelector('#login-dialog'),toastNode=document.querySelector('#toast');
@@ -408,6 +409,20 @@ function kitchenKanbanCard(order,permissions={},visibleItems=order.items){
 function kitchenOptionsSignature(options=[]){
   return JSON.stringify([...options].map(option=>({group:String(option.group??''),value:String(option.value??'')})).sort((a,b)=>a.group.localeCompare(b.group,'pt-BR')||a.value.localeCompare(b.value,'pt-BR')));
 }
+function kitchenPriorityTimestamp(order){
+  const value=order?.updated_at;if(typeof value!=='string'||!value.trim())return Number.POSITIVE_INFINITY;
+  const text=value.trim(),normalized=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text)?text.replace(' ','T')+'Z':text,timestamp=Date.parse(normalized);
+  return Number.isFinite(timestamp)?timestamp:Number.POSITIVE_INFINITY;
+}
+function loadKitchenPriorityPreference(){
+  if(kitchenPriorityPreferenceSlug===slug)return;
+  kitchenPriorityPreferenceSlug=slug;
+  try{kitchenPrioritizeOldest=localStorage.getItem(`mesaflow:kitchen-prioritize-oldest:${slug}`)==='true';}catch{kitchenPrioritizeOldest=false;}
+}
+function saveKitchenPriorityPreference(enabled){
+  kitchenPrioritizeOldest=enabled;
+  try{localStorage.setItem(`mesaflow:kitchen-prioritize-oldest:${slug}`,String(enabled));}catch{}
+}
 function buildKitchenBatches(orders,eligibleProductIds){
   const eligible=new Set(eligibleProductIds||[]),groups=new Map(),remainingByOrder=new Map();
   for(const order of orders)for(const item of order.items){
@@ -418,10 +433,16 @@ function buildKitchenBatches(orders,eligibleProductIds){
     let batch=groups.get(key);if(!batch){batch={key,status:order.status,productId:item.productId,name:item.name,options:item.options||[],quantity:0,portions:[]};groups.set(key,batch);}
     batch.quantity+=Number(item.quantity)||0;batch.portions.push({order,item});
   }
-  return {batches:[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.key.localeCompare(b.key)),remainingByOrder};
+  const batches=[];
+  for(const batch of groups.values()){
+    if(new Set(batch.portions.map(({order})=>order.id)).size>1)batches.push(batch);
+    else {const portion=batch.portions[0],remaining=remainingByOrder.get(portion.order.id)||[];remaining.push(...batch.portions.map(entry=>entry.item));remainingByOrder.set(portion.order.id,remaining);}
+  }
+  return {batches:batches.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.key.localeCompare(b.key)),remainingByOrder};
 }
-function kitchenBatchCard(batch,permissions,actionOrders,ordersWithIndividualItems){
-  const sourceRows=batch.portions.map(({order,item})=>{
+function kitchenBatchCard(batch,permissions,actionOrders,ordersWithIndividualItems,prioritizeOldest=false){
+  const portions=[...batch.portions];if(prioritizeOldest)portions.sort((a,b)=>kitchenPriorityTimestamp(a.order)-kitchenPriorityTimestamp(b.order)||a.order.id-b.order.id||a.item.id-b.item.id);
+  const sourceRows=portions.map(({order,item})=>{
     let actions=[];
     if(!ordersWithIndividualItems.has(order.id)&&!actionOrders.has(order.id)){actions=kitchenOrderActions(order,permissions,true);if(actions.length)actionOrders.add(order.id);}
     const note=item.note?`<small>Observação: ${esc(item.note)}</small>`:'<small>Sem observação específica</small>',options=item.options?.length?`<small>${item.options.map(option=>`${esc(option.group)}: ${esc(option.value)}`).join(' · ')}</small>`:'';
@@ -440,18 +461,27 @@ function observeKitchenOrderChanges(orders){
   }
   kitchenOrderSnapshot=next;
 }
-function kitchenKanban(orders,permissions={},grouping={}){
-  const stages=[['new','Novo'],['preparing','Preparando'],['ready','Pronto']],grouped=grouping.enabled?buildKitchenBatches(orders,grouping.eligibleProductIds):{batches:[],remainingByOrder:new Map(orders.map(order=>[order.id,order.items]))};
-  return `<div class="kitchen-kanban">${stages.map(([status,label])=>{const stageOrders=orders.filter(order=>order.status===status),stageBatches=grouped.batches.filter(batch=>batch.status===status),ordersWithIndividualItems=new Set(stageOrders.filter(order=>grouped.remainingByOrder.has(order.id)).map(order=>order.id)),actionOrders=new Set(),cards=[...stageBatches.map(batch=>kitchenBatchCard(batch,permissions,actionOrders,ordersWithIndividualItems)),...stageOrders.filter(order=>grouped.remainingByOrder.has(order.id)).map(order=>kitchenKanbanCard(order,permissions,grouped.remainingByOrder.get(order.id)))];return `<section class="kitchen-kanban-column" aria-labelledby="kitchen-column-${status}"><header><h3 id="kitchen-column-${status}">${label}</h3><span class="kitchen-kanban-count">${stageOrders.length}</span></header>${cards.length?`<div class="kitchen-kanban-cards">${cards.join('')}</div>`:'<p class="kitchen-kanban-empty">Nenhum pedido</p>'}</section>`;}).join('')}</div>`;
+function kitchenKanban(orders,permissions={},grouping={},prioritizeOldest=false){
+  const stages=[['new','Novo'],['preparing','Preparando'],['ready','Pronto']],available=buildKitchenBatches(orders,grouping.eligibleProductIds),grouped=grouping.enabled?available:{batches:[],remainingByOrder:new Map(orders.map(order=>[order.id,order.items]))};
+  return `<div class="kitchen-kanban">${stages.map(([status,label])=>{
+    const stageOrders=orders.filter(order=>order.status===status),stageBatches=grouped.batches.filter(batch=>batch.status===status),ordersWithIndividualItems=new Set(stageOrders.filter(order=>grouped.remainingByOrder.has(order.id)).map(order=>order.id)),actionOrders=new Set();
+    const cards=[
+      ...stageBatches.map(batch=>({html:kitchenBatchCard(batch,permissions,actionOrders,ordersWithIndividualItems,prioritizeOldest),timestamp:Math.min(...batch.portions.map(({order})=>kitchenPriorityTimestamp(order))),key:`batch:${batch.key}`})),
+      ...stageOrders.filter(order=>grouped.remainingByOrder.has(order.id)).map(order=>({html:kitchenKanbanCard(order,permissions,grouped.remainingByOrder.get(order.id)),timestamp:kitchenPriorityTimestamp(order),key:`order:${order.id}`}))
+    ];
+    if(prioritizeOldest)cards.sort((a,b)=>{const difference=a.timestamp-b.timestamp;return Number.isFinite(difference)&&difference!==0?difference:a.key.localeCompare(b.key);});
+    return `<section class="kitchen-kanban-column" aria-labelledby="kitchen-column-${status}"><header><h3 id="kitchen-column-${status}">${label}</h3><span class="kitchen-kanban-count">${stageOrders.length}</span></header>${cards.length?`<div class="kitchen-kanban-cards">${cards.map(card=>card.html).join('')}</div>`:'<p class="kitchen-kanban-empty">Nenhum pedido</p>'}</section>`;
+  }).join('')}</div>`;
 }
 function renderKitchen(d){
   const orders=d.orders.filter(order=>!['served','cancelled'].includes(order.status)),permissions=d.currentUser.permissions,grouping=d.kitchenGrouping||{enabled:false,eligibleProductIds:[]};
+  loadKitchenPriorityPreference();
   observeKitchenOrderChanges(orders);
   const toggle=`<div class="kitchen-view-toggle" role="group" aria-label="Visualização dos pedidos"><button type="button" data-kitchen-view="list" aria-pressed="${kitchenOrderView==='list'}" class="${kitchenOrderView==='list'?'active':''}">Lista</button><button type="button" data-kitchen-view="kanban" aria-pressed="${kitchenOrderView==='kanban'}" class="${kitchenOrderView==='kanban'?'active':''}">Quadro</button></div>`;
-  const groupingToggle=permissions.kitchenQueue?`<label class="kitchen-grouping-toggle"><input type="checkbox" data-kitchen-group-toggle ${grouping.enabled?'checked':''}> Agrupar iguais</label>`:'';
+  const potentialBatchCount=buildKitchenBatches(orders,grouping.eligibleProductIds).batches.length,groupingControls=kitchenOrderView==='kanban'&&permissions.kitchenQueue?`<label class="kitchen-grouping-toggle"><input type="checkbox" data-kitchen-group-toggle ${grouping.enabled?'checked':''}> Agrupar iguais</label>${grouping.enabled?'':`<span class="kitchen-grouping-opportunities" title="Conta só produtos habilitados que aparecem em pedidos diferentes no mesmo estado">${potentialBatchCount?`${potentialBatchCount} ${potentialBatchCount===1?'lote possível':'lotes possíveis'}`:'Nenhum lote possível agora'}</span>`}<label class="kitchen-priority-toggle"><input type="checkbox" data-kitchen-priority-toggle ${kitchenPrioritizeOldest?'checked':''}> Mais antigos primeiro</label>`:'';
   const eligibleProducts=new Set(grouping.eligibleProductIds||[]),suggestionProducts=(d.products||[]).filter(product=>product.kind==='menu'),firstEligible=Boolean(suggestionProducts[0]&&eligibleProducts.has(suggestionProducts[0].id)),suggestion=permissions.kitchenQueue&&!permissions.manageSettings?`<details class="kitchen-grouping-suggestion"><summary>Sugerir produto</summary><form data-kitchen-group-recommendation><label class="field">Produto<select name="productId" required>${suggestionProducts.map((product,index)=>`<option value="${product.id}" data-groupable="${eligibleProducts.has(product.id)}" ${index===0?'selected':''}>${esc(product.name)}</option>`).join('')}</select></label><label class="field">Recomendação<select name="enabled"><option value="${!firstEligible}" selected>${firstEligible?'Manter individual':'Habilitar agrupamento'}</option><option value="${firstEligible}">${firstEligible?'Habilitar agrupamento':'Manter individual'}</option></select></label><label class="field">Motivo (opcional)<input name="reason" maxlength="500" placeholder="Ex.: preparo feito na mesma estação"></label><button class="button small primary" type="submit" ${suggestionProducts.length?'':'disabled'}>Enviar à gerência</button></form></details>`:'';
-  const content=kitchenOrderView==='kanban'?kitchenKanban(orders,permissions,grouping):orderRows(orders,permissions);
-  staffShell(d,`<section class="panel kitchen-orders-panel"><div class="panel-head kitchen-orders-head"><div><p class="eyebrow">PRODUÇÃO</p><h2>Fila da cozinha</h2></div><div class="kitchen-orders-tools"><span class="status new">${orders.length} pedidos</span>${groupingToggle}${toggle}</div></div>${suggestion}${content}</section>`);
+  const content=kitchenOrderView==='kanban'?kitchenKanban(orders,permissions,grouping,kitchenPrioritizeOldest):orderRows(orders,permissions);
+  staffShell(d,`<section class="panel kitchen-orders-panel"><div class="panel-head kitchen-orders-head"><div><p class="eyebrow">PRODUÇÃO</p><h2>Fila da cozinha</h2></div><div class="kitchen-orders-tools"><span class="status new">${orders.length} pedidos</span>${groupingControls}${toggle}</div></div>${suggestion}${content}</section>`);
   document.querySelectorAll('[data-kitchen-view]').forEach(button=>button.addEventListener('click',()=>{kitchenOrderView=button.dataset.kitchenView;renderKitchen(d);}));
   document.querySelectorAll('[data-kitchen-order-id],[data-kitchen-item-id]').forEach(node=>{if(kitchenChangedOrderIds.has(Number(node.dataset.kitchenOrderId))||kitchenChangedItemIds.has(Number(node.dataset.kitchenItemId))){node.classList.add('kitchen-order-changed');setTimeout(()=>node.classList.remove('kitchen-order-changed'),4500);}});kitchenChangedOrderIds.clear();kitchenChangedItemIds.clear();
   bindStaff(d);
@@ -477,6 +507,7 @@ function showStaffOrder(data,tabId){
 }
 function bindStaff(d){
   document.querySelector('[data-kitchen-group-toggle]')?.addEventListener('change',async event=>{try{await api(`/api/restaurants/${encodeURIComponent(slug)}/staff/kitchen-grouping`,{method:'PATCH',body:JSON.stringify({enabled:event.currentTarget.checked})});await loadStaff();}catch(error){notify(error.message);}});
+  document.querySelector('[data-kitchen-priority-toggle]')?.addEventListener('change',event=>{saveKitchenPriorityPreference(event.currentTarget.checked);renderKitchen(d);});
   document.querySelectorAll('[data-kitchen-group-product]').forEach(button=>button.onclick=async()=>{try{await api(`/api/restaurants/${encodeURIComponent(slug)}/staff/kitchen-grouping/products/${button.dataset.kitchenGroupProduct}`,{method:'PATCH',body:JSON.stringify({enabled:button.dataset.enabled==='true'})});await loadStaff();}catch(error){notify(error.message);}});
   const recommendationForm=document.querySelector('[data-kitchen-group-recommendation]');
   if(recommendationForm){const productSelect=recommendationForm.elements.productId,enabledSelect=recommendationForm.elements.enabled,syncRecommendation=()=>{const current=productSelect.selectedOptions[0]?.dataset.groupable==='true';for(const option of enabledSelect.options)option.disabled=option.value===String(current);enabledSelect.value=String(!current);};productSelect.addEventListener('change',syncRecommendation);syncRecommendation();recommendationForm.addEventListener('submit',async event=>{event.preventDefault();const form=new FormData(recommendationForm);try{await api(`/api/restaurants/${encodeURIComponent(slug)}/staff/kitchen-grouping/recommendations`,{method:'POST',body:JSON.stringify({productId:Number(form.get('productId')),enabled:form.get('enabled')==='true',reason:form.get('reason')})});notify('Recomendação enviada para a gerência.');await loadStaff();}catch(error){notify(error.message);}});}
