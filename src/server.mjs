@@ -221,10 +221,17 @@ function publishCallChange(restaurantId,tabId) {
 }
 function publishOrderChange(restaurantId,tabId) {
   for(const stream of callStreams.get(restaurantId)??[]) {
-    const user=auth(stream.req,restaurantId);if(!user||!can(user,'viewOrders')) { stream.res.end(); continue; }
+    const user=auth(stream.req,restaurantId);if(!user||!can(user,'viewOrders')&&!can(user,'kitchenQueue')) { stream.res.end(); continue; }
     stream.res.write('event: orders_changed\ndata: {}\n\n');
   }
   for(const stream of customerCallStreams.get(tabId)??[])stream.res.write('event: orders_changed\ndata: {}\n\n');
+}
+function publishKitchenGroupingChange(restaurantId) {
+  for(const stream of callStreams.get(restaurantId)??[]) {
+    const user=auth(stream.req,restaurantId);
+    if(!user) { stream.res.end(); continue; }
+    if(can(user,'viewOrders')||can(user,'kitchenQueue')||can(user,'manageSettings'))stream.res.write('event: kitchen_grouping_changed\ndata: {}\n\n');
+  }
 }
 function openCustomerCallStream(req,res,tab) {
   res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
@@ -237,7 +244,7 @@ function openCustomerCallStream(req,res,tab) {
 function openCallStream(req,res,restaurant) {
   const user=requireStaff(req,res,restaurant);
   if(!user)return true;
-  if(!can(user,'viewCalls')&&!can(user,'viewOrders')){fail(res,403,'Sem permissão para atualizações da equipe');return true;}
+  if(!can(user,'viewCalls')&&!can(user,'viewOrders')&&!can(user,'kitchenQueue')&&!can(user,'manageSettings')){fail(res,403,'Sem permissão para atualizações da equipe');return true;}
   res.writeHead(200,{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
   res.write('event: ready\ndata: {}\n\n');
   const stream={req,res},streams=callStreams.get(restaurant.id)??new Set();streams.add(stream);callStreams.set(restaurant.id,streams);
@@ -402,6 +409,46 @@ const server=createServer(async(req,res)=>{
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
           const requiredPermission=sub==='/qr-settings'||sub==='/brand'?'manageSettings':sub==='/products'||/^\/products\//.test(sub)?'manageProducts':sub==='/promotions'||/^\/promotions\//.test(sub)?'managePromotions':sub==='/users'||/^\/users\//.test(sub)||sub==='/roles'||/^\/roles\//.test(sub)||/^\/devices\//.test(sub)?'manageTeam':sub==='/tables'||/^\/cards\/\d+$/.test(sub)||/^\/cards\/\d+\/active$/.test(sub)||/^\/cards\/\d+\/qr\.svg$/.test(sub)||/^\/tables\/\d+\/qr\.svg$/.test(sub)?'manageTables':null;
           if(requiredPermission&&!can(user,requiredPermission))return fail(res,403,'Sem permissão para esta função');
+          if(req.method==='PATCH'&&sub==='/kitchen-grouping') {
+            if(!can(user,'kitchenQueue')&&!can(user,'manageSettings'))return fail(res,403,'Sem permissão para alterar o agrupamento da cozinha');
+            const input=await body(req);if(typeof input.enabled!=='boolean')return fail(res,400,'Informe se o agrupamento ficará ligado ou desligado');
+            db.prepare(`INSERT INTO kitchen_grouping_settings(restaurant_id,enabled,updated_by,updated_at) VALUES (?,?,?,CURRENT_TIMESTAMP)
+              ON CONFLICT(restaurant_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(restaurant.id,Number(input.enabled),user.id);
+            publishKitchenGroupingChange(restaurant.id);return send(res,200,{ok:true,enabled:input.enabled});
+          }
+          const groupingProductMatch=sub.match(/^\/kitchen-grouping\/products\/(\d+)$/);
+          if(req.method==='PATCH'&&groupingProductMatch) {
+            if(!can(user,'manageSettings'))return fail(res,403,'Somente a gerência pode configurar produtos agrupáveis');
+            const input=await body(req);if(typeof input.enabled!=='boolean')return fail(res,400,'Informe se o produto pode ser agrupado');
+            const product=db.prepare("SELECT id FROM products WHERE id=? AND restaurant_id=? AND kind='menu'").get(Number(groupingProductMatch[1]),restaurant.id);if(!product)return fail(res,404,'Produto de cardápio não encontrado');
+            db.prepare(`INSERT INTO kitchen_grouping_products(restaurant_id,product_id,enabled,updated_by,updated_at) VALUES (?,?,?,?,CURRENT_TIMESTAMP)
+              ON CONFLICT(restaurant_id,product_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(restaurant.id,product.id,Number(input.enabled),user.id);
+            publishKitchenGroupingChange(restaurant.id);return send(res,200,{ok:true,productId:product.id,enabled:input.enabled});
+          }
+          if(req.method==='POST'&&sub==='/kitchen-grouping/recommendations') {
+            if(!can(user,'kitchenQueue'))return fail(res,403,'Somente a cozinha pode enviar recomendações');
+            const input=await body(req),productId=Number(input.productId);if(!Number.isInteger(productId)||typeof input.enabled!=='boolean'||input.reason!=null&&typeof input.reason!=='string')return fail(res,400,'Produto ou recomendação inválidos');
+            const product=db.prepare("SELECT id FROM products WHERE id=? AND restaurant_id=? AND kind='menu'").get(productId,restaurant.id);if(!product)return fail(res,404,'Produto de cardápio não encontrado');
+            const current=db.prepare('SELECT enabled FROM kitchen_grouping_products WHERE restaurant_id=? AND product_id=?').get(restaurant.id,product.id);if(Boolean(current?.enabled)===input.enabled)return fail(res,409,'O produto já está nessa configuração');
+            try {
+              const created=db.prepare(`INSERT INTO kitchen_grouping_recommendations(restaurant_id,product_id,requested_enabled,reason,requested_by)
+                VALUES (?,?,?,?,?)`).run(restaurant.id,product.id,Number(input.enabled),String(input.reason??'').trim().slice(0,500),user.id);
+              publishKitchenGroupingChange(restaurant.id);return send(res,201,{id:Number(created.lastInsertRowid)});
+            } catch { return fail(res,409,'Já existe uma recomendação pendente para esse produto'); }
+          }
+          const groupingRecommendationMatch=sub.match(/^\/kitchen-grouping\/recommendations\/(\d+)$/);
+          if(req.method==='PATCH'&&groupingRecommendationMatch) {
+            if(!can(user,'manageSettings'))return fail(res,403,'Somente a gerência pode decidir recomendações');
+            const input=await body(req);if(!['approved','rejected'].includes(input.decision))return fail(res,400,'Decisão inválida');
+            const recommendation=db.prepare("SELECT * FROM kitchen_grouping_recommendations WHERE id=? AND restaurant_id=? AND status='pending'").get(Number(groupingRecommendationMatch[1]),restaurant.id);if(!recommendation)return fail(res,404,'Recomendação pendente não encontrada');
+            db.exec('BEGIN IMMEDIATE');try {
+              if(input.decision==='approved')db.prepare(`INSERT INTO kitchen_grouping_products(restaurant_id,product_id,enabled,updated_by,updated_at) VALUES (?,?,?,?,CURRENT_TIMESTAMP)
+                ON CONFLICT(restaurant_id,product_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(restaurant.id,recommendation.product_id,recommendation.requested_enabled,user.id);
+              db.prepare("UPDATE kitchen_grouping_recommendations SET status=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").run(input.decision,user.id,recommendation.id);
+              db.exec('COMMIT');
+            } catch(error) { db.exec('ROLLBACK');throw error; }
+            publishKitchenGroupingChange(restaurant.id);return send(res,200,{ok:true,decision:input.decision});
+          }
           if(req.method==='GET'&&(m=sub.match(/^\/tables\/(\d+)\/qr\.svg$/))) {
 
             if(db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode==='cards')return fail(res,409,'Este restaurante usa cartões QR');
@@ -422,10 +469,13 @@ const server=createServer(async(req,res)=>{
           if(req.method==='GET'&&sub==='/state') {
             applyActivePromotionsToOpenTabs(restaurant.id);
             const state=safeRestaurantState(restaurant.id),permissions=effectivePermissions(user),currentUser={id:user.id,name:user.display_name,role:user.role,roleName:db.prepare('SELECT name FROM staff_roles WHERE id=?').get(user.role_id)?.name||user.role,permissions};
-            if(can(user,'manageTeam'))return send(res,200,{...state,currentUser,tables:permissions.viewOpenTabs||permissions.manageTables?state.tables:[],tabs:state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs),categories:permissions.manageProducts||permissions.managePromotions?state.categories:[],products:permissions.manageProducts||permissions.managePromotions?state.products:[],promotions:permissions.managePromotions?state.promotions:[],orders:permissions.kitchenQueue?state.orders.filter(order=>!['served','cancelled'].includes(order.status)):state.orders.filter(order=>state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs).some(tab=>tab.id===order.tab_id)),calls:permissions.viewCalls||permissions.manageCalls?state.calls:[],arrivals:permissions.viewArrivals||permissions.manageArrivals?state.arrivals:[],qrSettings:permissions.manageSettings?state.qrSettings:null,cards:permissions.openTabs?state.cards:[],staff:state.staff.map(({permissions_json,...member})=>{const full=db.prepare('SELECT u.role_id,u.additional_permissions_json,u.credential_ready,u.invite_required,u.full_name FROM users u WHERE u.id=?').get(member.id);return {...member,...full,credentialReady:Boolean(full.credential_ready),inviteRequired:Boolean(full.invite_required),additionalPermissions:JSON.parse(full.additional_permissions_json||'[]'),roleName:db.prepare('SELECT name FROM staff_roles WHERE id=?').get(full.role_id)?.name||member.role,permissions:effectivePermissions({...member,...full})};}),roles:db.prepare('SELECT id,name,role_key,legacy_role,protected,active FROM staff_roles WHERE restaurant_id=? ORDER BY protected DESC,name').all(restaurant.id).map(role=>({...role,permissions:db.prepare('SELECT permission_key FROM staff_role_permissions WHERE role_id=?').all(role.id).map(row=>row.permission_key)})),permissionCatalog:staffPermissionCatalog,devices:db.prepare(`SELECT d.id,d.user_id,d.label,d.active,d.created_at,d.last_seen_at,d.revoked_at FROM staff_devices d WHERE d.restaurant_id=? ORDER BY d.created_at DESC`).all(restaurant.id)});
+            if(permissions.manageSettings)state.kitchenGrouping.recommendations=db.prepare(`SELECT r.id,r.product_id AS productId,p.name AS productName,r.requested_enabled AS requestedEnabled,r.reason,r.created_at AS createdAt,u.display_name AS requestedByName
+              FROM kitchen_grouping_recommendations r JOIN products p ON p.id=r.product_id JOIN users u ON u.id=r.requested_by
+              WHERE r.restaurant_id=? AND r.status='pending' ORDER BY r.created_at,r.id`).all(restaurant.id).map(row=>({...row,requestedEnabled:Boolean(row.requestedEnabled)}));
+            if(can(user,'manageTeam'))return send(res,200,{...state,currentUser,kitchenGrouping:permissions.kitchenQueue||permissions.manageSettings?state.kitchenGrouping:null,tables:permissions.viewOpenTabs||permissions.manageTables?state.tables:[],tabs:state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs),categories:permissions.manageProducts||permissions.managePromotions||permissions.manageSettings?state.categories:[],products:permissions.manageProducts||permissions.managePromotions||permissions.manageSettings?state.products:[],promotions:permissions.managePromotions?state.promotions:[],orders:permissions.kitchenQueue?state.orders.filter(order=>!['served','cancelled'].includes(order.status)):state.orders.filter(order=>state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs).some(tab=>tab.id===order.tab_id)),calls:permissions.viewCalls||permissions.manageCalls?state.calls:[],arrivals:permissions.viewArrivals||permissions.manageArrivals?state.arrivals:[],qrSettings:permissions.manageSettings?state.qrSettings:null,cards:permissions.openTabs?state.cards:[],staff:state.staff.map(({permissions_json,...member})=>{const full=db.prepare('SELECT u.role_id,u.additional_permissions_json,u.credential_ready,u.invite_required,u.full_name FROM users u WHERE u.id=?').get(member.id);return {...member,...full,credentialReady:Boolean(full.credential_ready),inviteRequired:Boolean(full.invite_required),additionalPermissions:JSON.parse(full.additional_permissions_json||'[]'),roleName:db.prepare('SELECT name FROM staff_roles WHERE id=?').get(full.role_id)?.name||member.role,permissions:effectivePermissions({...member,...full})};}),roles:db.prepare('SELECT id,name,role_key,legacy_role,protected,active FROM staff_roles WHERE restaurant_id=? ORDER BY protected DESC,name').all(restaurant.id).map(role=>({...role,permissions:db.prepare('SELECT permission_key FROM staff_role_permissions WHERE role_id=?').all(role.id).map(row=>row.permission_key)})),permissionCatalog:staffPermissionCatalog,devices:db.prepare(`SELECT d.id,d.user_id,d.label,d.active,d.created_at,d.last_seen_at,d.revoked_at FROM staff_devices d WHERE d.restaurant_id=? ORDER BY d.created_at DESC`).all(restaurant.id)});
             const tabs=state.tabs.filter(tab=>tab.status==='open'?permissions.viewOpenTabs:permissions.viewClosedTabs),tabIds=new Set(tabs.map(tab=>tab.id));
             const orders=permissions.kitchenQueue?state.orders.filter(order=>!['served','cancelled'].includes(order.status)):state.orders.filter(order=>tabIds.has(order.tab_id));
-            return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders,calls:permissions.viewCalls||permissions.manageCalls?state.calls.filter(call=>tabIds.has(call.tab_id)):[],arrivals:permissions.viewArrivals||permissions.manageArrivals?state.arrivals.filter(arrival=>tabIds.has(arrival.tab_id)):[],qrSettings:state.qrSettings,cards:permissions.openTabs?state.cards:[],currentUser});
+            return send(res,200,{restaurant:state.restaurant,tables:state.tables,tabs,categories:state.categories,products:state.products,promotions:state.promotions,orders,calls:permissions.viewCalls||permissions.manageCalls?state.calls.filter(call=>tabIds.has(call.tab_id)):[],arrivals:permissions.viewArrivals||permissions.manageArrivals?state.arrivals.filter(arrival=>tabIds.has(arrival.tab_id)):[],qrSettings:state.qrSettings,cards:permissions.openTabs?state.cards:[],kitchenGrouping:permissions.kitchenQueue||permissions.manageSettings?state.kitchenGrouping:null,currentUser});
           }
           if(req.method==='POST'&&sub==='/roles') {
             if(!can(user,'manageTeam'))return fail(res,403,'Sem permissão para gerenciar cargos');const input=await body(req),name=String(input.name??'').trim().slice(0,50),keys=Array.isArray(input.permissions)?[...new Set(input.permissions.filter(key=>key in staffPermissionCatalog))]:[];

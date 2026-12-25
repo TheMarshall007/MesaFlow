@@ -138,6 +138,28 @@ CREATE TABLE IF NOT EXISTS restaurant_qr_settings (
   show_items INTEGER NOT NULL DEFAULT 1, show_total INTEGER NOT NULL DEFAULT 1,
   allow_orders INTEGER NOT NULL DEFAULT 1, allow_calls INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS kitchen_grouping_settings (
+  restaurant_id INTEGER PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS kitchen_grouping_products (
+  restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+  updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(restaurant_id,product_id)
+);
+CREATE TABLE IF NOT EXISTS kitchen_grouping_recommendations (
+  id INTEGER PRIMARY KEY, restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  requested_enabled INTEGER NOT NULL CHECK(requested_enabled IN (0,1)), reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  requested_by INTEGER NOT NULL REFERENCES users(id), reviewed_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, reviewed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_kitchen_grouping_pending_product
+  ON kitchen_grouping_recommendations(restaurant_id,product_id) WHERE status='pending';
 CREATE TABLE IF NOT EXISTS table_qr_overrides (
   table_id INTEGER PRIMARY KEY REFERENCES dining_tables(id) ON DELETE CASCADE,
   show_menu INTEGER NOT NULL, show_prices INTEGER NOT NULL, show_items INTEGER NOT NULL,
@@ -335,6 +357,9 @@ export function safeRestaurantState(restaurantId) {
     WHERE t.restaurant_id=? ORDER BY t.opened_at DESC`).all(restaurantId);
   const categories = db.prepare('SELECT * FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurantId);
   const products = db.prepare('SELECT * FROM products WHERE restaurant_id=? ORDER BY category_id,id').all(restaurantId).map(p=>({...p,options:JSON.parse(p.options_json),imageUrl:p.image_path.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${p.id}/image`:p.image_path}));
+  db.prepare('INSERT OR IGNORE INTO kitchen_grouping_settings(restaurant_id) VALUES (?)').run(restaurantId);
+  const kitchenGrouping=db.prepare('SELECT enabled,updated_at FROM kitchen_grouping_settings WHERE restaurant_id=?').get(restaurantId);
+  const groupableProductIds=db.prepare('SELECT product_id FROM kitchen_grouping_products WHERE restaurant_id=? AND enabled=1 ORDER BY product_id').all(restaurantId).map(row=>row.product_id);
   const promotions = db.prepare(`SELECT p.*, GROUP_CONCAT(pp.product_id) AS product_ids FROM promotions p
     LEFT JOIN promotion_products pp ON pp.promotion_id=p.id WHERE p.restaurant_id=? GROUP BY p.id ORDER BY p.id DESC`).all(restaurantId)
     .map(p=>({...p,days:JSON.parse(p.days_json),productIds:p.product_ids?p.product_ids.split(',').map(Number):[],
@@ -358,5 +383,5 @@ export function safeRestaurantState(restaurantId) {
     t.code AS tab_code,t.table_id,d.number AS table_number FROM physical_cards c
     LEFT JOIN tabs t ON t.id=c.assigned_tab_id LEFT JOIN dining_tables d ON d.id=t.table_id
     WHERE c.restaurant_id=? AND c.archived_at IS NULL ORDER BY c.id`).all(restaurantId);
-  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings,cards};
+  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings,cards,kitchenGrouping:{enabled:Boolean(kitchenGrouping?.enabled),updatedAt:kitchenGrouping?.updated_at??null,eligibleProductIds:groupableProductIds}};
 }
