@@ -1,5 +1,7 @@
 import {renderProductCard} from './components/product-card.js';
+import {elapsedFromServerAnchor,formatKitchenElapsed} from './kitchen-timer.js';
 
+let serverClockAnchorMs=null,serverClockAnchorPerformance=0,kitchenTimerInterval=null;
 const app=document.querySelector('#app'),loginDialog=document.querySelector('#login-dialog'),toastNode=document.querySelector('#toast');
 const pathMatch=location.pathname.match(/^\/r\/([^/]+)\/(?:mesa-fixa\/([^/]+)|mesa\/([^/]+)|cartao\/([^/]+)|(equipe|gestao))$/),publicRestaurantMatch=location.pathname.match(/^\/r\/([^/]+)\/?$/),legacyParams=new URLSearchParams(location.search),inviteToken=legacyParams.get('invite');
 let slug=pathMatch?decodeURIComponent(pathMatch[1]):publicRestaurantMatch?decodeURIComponent(publicRestaurantMatch[1]):legacyParams.get('restaurant')||'koi-sushi',tableQrToken=pathMatch?.[2]?decodeURIComponent(pathMatch[2]):null,tabCode=pathMatch?.[3]?decodeURIComponent(pathMatch[3]):legacyParams.get('tab'),cardQrToken=pathMatch?.[4]?decodeURIComponent(pathMatch[4]):null,portalKind=tableQrToken?'tableCustomer':cardQrToken?'cardCustomer':tabCode?'customer':pathMatch?.[5]==='gestao'?'manager':pathMatch?.[5]?'staff':'home';
@@ -8,7 +10,15 @@ const money=c=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).
 const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const roleLabel={manager:'Gerência',server:'Garçom',kitchen:'Cozinha',cashier:'Caixa'},staffPermissionLabels={viewOpenTabs:'Ver comandas abertas',viewClosedTabs:'Ver histórico encerrado',openTabs:'Abrir comandas e entregar cartões',transferTabs:'Transferir entre mesas',finalizeTabs:'Finalizar ou reabrir comandas',combinedCharge:'Consultar cobrança conjunta',resolveCloseOrders:'Resolver pedidos no fechamento'},statusLabel={new:'Novo',preparing:'Preparando',ready:'Pronto',served:'Entregue',cancelled:'Cancelado',open:'Aberta',closed:'Encerrada',claimed:'Em atendimento',done:'Concluída'};
 async function api(path,options={}){
-  const headers={...(options.headers||{})};if(!(options.body instanceof FormData)&&!headers['content-type'])headers['content-type']='application/json';const response=await fetch(path,{...options,headers});let data=null;if(response.status!==204)data=await response.json().catch(()=>({error:'Resposta inválida'}));if(!response.ok){const error=new Error(data?.error||`Erro ${response.status}`);error.status=response.status;error.data=data;throw error;}return data;
+  const headers={...(options.headers||{})};
+  if(!(options.body instanceof FormData)&&!headers['content-type'])headers['content-type']='application/json';
+  const response=await fetch(path,{...options,headers});
+  const responseServerTime=Date.parse(response.headers.get('date')||'');
+  if(Number.isFinite(responseServerTime)){serverClockAnchorMs=responseServerTime;serverClockAnchorPerformance=performance.now();}
+  let data=null;
+  if(response.status!==204)data=await response.json().catch(()=>({error:'Resposta inválida'}));
+  if(!response.ok){const error=new Error(data?.error||`Erro ${response.status}`);error.status=response.status;error.data=data;throw error;}
+  return data;
 }
 function notify(message){toastNode.textContent=message;toastNode.classList.add('show');if(toastNode.showPopover&&!toastNode.matches(':popover-open'))toastNode.showPopover();clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toastNode.classList.remove('show');if(toastNode.hidePopover&&toastNode.matches(':popover-open'))toastNode.hidePopover();},2800);}
 const customerPath=(restaurant,token)=>`/r/${encodeURIComponent(restaurant)}/mesa/${encodeURIComponent(token)}`,cardCustomerPath=(restaurant,token)=>`/r/${encodeURIComponent(restaurant)}/cartao/${encodeURIComponent(token)}`,tableCustomerPath=(restaurant,token)=>`/r/${encodeURIComponent(restaurant)}/mesa-fixa/${encodeURIComponent(token)}`,staffPath=restaurant=>`/r/${encodeURIComponent(restaurant)}/equipe`,managerPath=restaurant=>`/r/${encodeURIComponent(restaurant)}/gestao`;
@@ -184,7 +194,7 @@ function showCardPicker(data,form){
 }
 async function loadCardEntry(){try{const entry=await api(`/api/public/${encodeURIComponent(slug)}/card/${encodeURIComponent(cardQrToken)}`);if(entry.state==='unassigned'){app.innerHTML='<main class="page narrow"><section class="panel"><p class="eyebrow">CARTAO FISICO</p><h1>Este cartao ainda nao foi atribuido.</h1><p class="subtle">Peca a equipe para atribuir este cartao a sua mesa.</p></section></main>';return;}if(entry.state!=='ready')throw new Error('Nao foi possivel abrir este cartao.');tabCode=entry.customerToken;cardQrToken=null;history.replaceState(null,'',customerPath(slug,tabCode));await loadCustomer();}catch(error){app.innerHTML=`<main class="page narrow"><section class="panel"><h1>Nao foi possivel abrir este cartao.</h1><p class="subtle">${esc(error.message)}</p></section></main>`;}}
 async function login(data){const result=await api(`/api/restaurants/${encodeURIComponent(slug)}/login`,{method:'POST',body:JSON.stringify(data)});staff=result.user;loginDialog.close();activeView=staff.role==='kitchen'?'orders':'overview';await loadStaff();if(staff)notify(`Olá, ${staff.name}`);}
-async function loadStaff(){try{const data=await api(`/api/restaurants/${encodeURIComponent(slug)}/staff/state`);if(portalKind==='manager'&&!data.currentUser.permissions?.manageTeam){staff=data.currentUser;staffUnavailable=true;showAccessDenied();return;}staff=data.currentUser;staffUnavailable=false;renderStaff(data);}catch(error){staffUnavailable=true;if(!staff){if(portalKind==='staff'||portalKind==='manager')showStaffAccess(portalKind==='manager');else showStart();return;}app.innerHTML=`<main class="page narrow"><section class="panel session-error" role="alert"><p class="eyebrow">SESSÃO DA EQUIPE</p><h1>Não foi possível carregar o painel.</h1><p class="subtle">${esc(error.message)}. Sua tela não foi encerrada. Tente novamente ou entre de novo se a sessão tiver expirado.</p><div class="row-actions"><button class="button primary" id="retry-staff">Tentar novamente</button><button class="button ghost" id="reauth-staff">Entrar novamente</button></div></section></main>`;document.querySelector('#retry-staff').onclick=()=>loadStaff();document.querySelector('#reauth-staff').onclick=()=>loginDialog.showModal();}}
+async function loadStaff(){try{const data=await api(`/api/restaurants/${encodeURIComponent(slug)}/staff/state`);if(portalKind==='manager'&&!data.currentUser.permissions?.manageTeam){staff=data.currentUser;staffUnavailable=true;showAccessDenied();return;}staff=data.currentUser;staffUnavailable=false;renderStaff(data);}catch(error){stopKitchenElapsedTimer();staffUnavailable=true;if(!staff){if(portalKind==='staff'||portalKind==='manager')showStaffAccess(portalKind==='manager');else showStart();return;}app.innerHTML=`<main class="page narrow"><section class="panel session-error" role="alert"><p class="eyebrow">SESSÃO DA EQUIPE</p><h1>Não foi possível carregar o painel.</h1><p class="subtle">${esc(error.message)}. Sua tela não foi encerrada. Tente novamente ou entre de novo se a sessão tiver expirado.</p><div class="row-actions"><button class="button primary" id="retry-staff">Tentar novamente</button><button class="button ghost" id="reauth-staff">Entrar novamente</button></div></section></main>`;document.querySelector('#retry-staff').onclick=()=>loadStaff();document.querySelector('#reauth-staff').onclick=()=>loginDialog.showModal();}}
 function closeCallStream(){callEvents?.close();callEvents=null;callStreamKey='';callStreamConnected=false;}
 function connectCallStream(){
   if(!staff||!staff.permissions||!['staff','manager'].includes(portalKind)||!staff.permissions.viewCalls&&!staff.permissions.viewOrders){closeCallStream();return;}
@@ -357,12 +367,30 @@ function showStaffRoleEditor(data,role=null){
   form.addEventListener('submit',async event=>{event.preventDefault();const values=new FormData(form),permissions=Object.keys(data.permissionCatalog).filter(key=>values.has(key));if(!permissions.length){notify('Selecione pelo menos uma permissão.');return;}try{await api(`/api/restaurants/${slug}/staff/roles${role?'/'+role.id:''}`,{method:role?'PATCH':'POST',body:JSON.stringify({name:values.get('name'),permissions})});dialog.close();notify('Cargo salvo.');await loadStaff();}catch(error){notify(error.message);}});
   dialog.querySelector('[data-role-archive]')?.addEventListener('click',async()=>{try{await api(`/api/restaurants/${slug}/staff/roles/${role.id}`,{method:'DELETE'});dialog.close();notify('Cargo arquivado.');await loadStaff();}catch(error){notify(error.message);}});
 }
+function updateKitchenElapsedTimers(){
+  const nowPerformanceMs=performance.now();
+  document.querySelectorAll('[data-kitchen-state-start]').forEach(node=>{
+    const elapsed=elapsedFromServerAnchor({startedAt:node.dataset.kitchenStateStart,serverTimeMs:serverClockAnchorMs,anchorPerformanceMs:serverClockAnchorPerformance,nowPerformanceMs});
+    const label=elapsed===null?'—':formatKitchenElapsed(elapsed);
+    node.textContent=label;
+    node.setAttribute('aria-label',elapsed===null?'Tempo neste estado indisponível':`Tempo neste estado: ${label}`);
+  });
+}
+function stopKitchenElapsedTimer(){if(kitchenTimerInterval!==null){clearInterval(kitchenTimerInterval);kitchenTimerInterval=null;}}
+function startKitchenElapsedTimer(){
+  stopKitchenElapsedTimer();
+  if(kitchenOrderView!=='kanban')return;
+  updateKitchenElapsedTimers();
+  kitchenTimerInterval=window.setInterval(updateKitchenElapsedTimers,1000);
+}
+
 function kitchenKanbanCard(order,permissions={}){
   const nextStatus={new:'preparing',preparing:'ready',ready:'served'}[order.status],nextLabel={preparing:'Iniciar preparo',ready:'Marcar pronto',served:'Marcar entregue'}[nextStatus],actions=[];
   if(nextStatus&&(permissions.advanceOrders||permissions.updateOrderStatus))actions.push(`<button type="button" class="button small" data-new-status="${order.id}" data-status="${nextStatus}">${nextLabel}</button>`);
   if(permissions.cancelOrders||permissions.updateOrderStatus)actions.push(`<button type="button" class="button small ghost" data-new-status="${order.id}" data-status="cancelled">Cancelar</button>`);
   const items=order.items.map(item=>`<li><strong>${item.quantity}× ${esc(item.name)}</strong>${item.options?.length?`<small>${item.options.map(option=>`${esc(option.group)}: ${esc(option.value)}`).join(' · ')}</small>`:''}${item.promoFreeQuantity?`<small>${item.promoFreeQuantity} unidade(s) como cortesia</small>`:''}${item.note?`<small>Observação: ${esc(item.note)}</small>`:''}</li>`).join('');
-  return `<article class="kitchen-kanban-card"><header><strong>Pedido #${order.id}</strong><span>${order.created_at?fmtDate(order.created_at):''}</span></header><p class="kitchen-kanban-table">Mesa ${esc(order.table_number)} <span>·</span> ${esc(order.tab_code)}</p><ul>${items}</ul>${actions.length?`<footer>${actions.join('')}</footer>`:''}</article>`;
+  const stateStart=esc(order.updated_at||'');
+  return `<article class="kitchen-kanban-card"><header><strong>Pedido #${order.id}</strong><div class="kitchen-kanban-times"><span class="kitchen-kanban-created">${order.created_at?fmtDate(order.created_at):''}</span><span class="kitchen-order-elapsed" role="timer" data-kitchen-state-start="${stateStart}" aria-label="Tempo neste estado indisponível">—</span></div></header><p class="kitchen-kanban-table">Mesa ${esc(order.table_number)} <span>·</span> ${esc(order.tab_code)}</p><ul>${items}</ul>${actions.length?`<footer>${actions.join('')}</footer>`:''}</article>`;
 }
 function kitchenKanban(orders,permissions={}){
   const stages=[['new','Novo'],['preparing','Preparando'],['ready','Pronto']];
@@ -375,6 +403,7 @@ function renderKitchen(d){
   staffShell(d,`<section class="panel kitchen-orders-panel"><div class="panel-head kitchen-orders-head"><div><p class="eyebrow">PRODUÇÃO</p><h2>Fila da cozinha</h2></div><div class="kitchen-orders-tools"><span class="status new">${orders.length} pedidos</span>${toggle}</div></div>${content}</section>`);
   document.querySelectorAll('[data-kitchen-view]').forEach(button=>button.addEventListener('click',()=>{kitchenOrderView=button.dataset.kitchenView;renderKitchen(d);}));
   bindStaff(d);
+  if(kitchenOrderView==='kanban')startKitchenElapsedTimer();else stopKitchenElapsedTimer();
 }
 function showStaffOrder(data,tabId){
   const tab=data.tabs.find(item=>item.id===tabId);if(!tab)return;

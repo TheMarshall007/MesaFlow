@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { DatabaseSync } from 'node:sqlite';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
+import {elapsedFromServerAnchor,formatKitchenElapsed} from '../public/kitchen-timer.js';
 
 let processServer,base,temp,testPort,managerCookie,kitchenCookie;
 const staffCookies=new Map();
@@ -44,6 +45,19 @@ test('cliente abre cardápio sem conta e gerente vê a operação autenticada',a
   assert.equal(guest.data.tab.festivalGuests,0);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.equal(state.response.status,200);assert.equal(state.data.currentUser.role,'manager');
   const denied=await request('/api/restaurants/koi-sushi/staff/state');assert.equal(denied.response.status,401);
+});
+
+test('temporizador da cozinha formata duração sem depender do relógio do dispositivo',()=>{
+  assert.equal(formatKitchenElapsed(0),'00:00');
+  assert.equal(formatKitchenElapsed(65_999),'01:05');
+  assert.equal(formatKitchenElapsed(3_599_999),'59:59');
+  assert.equal(formatKitchenElapsed(3_661_999),'1:01:01');
+  assert.equal(formatKitchenElapsed(Number.NaN),'—');
+  assert.equal(formatKitchenElapsed(-1),'—');
+  const serverTimeMs=Date.parse('2026-12-25T12:03:00Z');
+  assert.equal(elapsedFromServerAnchor({startedAt:'2026-12-25 12:00:00',serverTimeMs,anchorPerformanceMs:100,nowPerformanceMs:2500}),182_400);
+  assert.equal(elapsedFromServerAnchor({startedAt:'invalid',serverTimeMs,anchorPerformanceMs:100,nowPerformanceMs:2500}),null);
+  assert.equal(elapsedFromServerAnchor({startedAt:'2026-12-25 12:00:00',serverTimeMs:null,anchorPerformanceMs:100,nowPerformanceMs:2500}),null);
 });
 
 test('demonstracao mantem duas promocoes ativas e aplica temaki cortesia ao festival',async()=>{
@@ -350,9 +364,11 @@ test('cartao de chamado oferece lancamento e consulta da comanda vinculada',asyn
 test('cozinha atualiza estados e lancamento por atendente usa categorias e busca',async()=>{
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),product=state.data.products.find(item=>item.kind==='menu'),tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:7,label:'Fluxo cozinha'}});
   const placed=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:tab.data.id,items:[{productId:product.id,quantity:1}]}});assert.equal(placed.response.status,201);
-  for(const status of ['preparing','ready','served']){const update=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status}});assert.equal(update.response.status,200);}
+  const initialKitchenState=await request('/api/restaurants/koi-sushi/staff/state',{cookie:kitchenCookie}),initialOrder=initialKitchenState.data.orders.find(order=>order.id===placed.data.orderId);assert.ok(initialOrder?.updated_at);assert.ok(Number.isFinite(Date.parse(initialKitchenState.response.headers.get('date'))));
+  const timerDb=new DatabaseSync(join(temp,'test.sqlite'));
+  try{for(const status of ['preparing','ready','served']){timerDb.prepare('UPDATE orders SET updated_at=? WHERE id=?').run('2000-01-01 00:00:00',placed.data.orderId);const update=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status}});assert.equal(update.response.status,200);const currentOrder=timerDb.prepare('SELECT status,updated_at FROM orders WHERE id=?').get(placed.data.orderId);assert.equal(currentOrder?.status,status);assert.notEqual(currentOrder?.updated_at,'2000-01-01 00:00:00');}}finally{timerDb.close();}
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/function renderKitchen\(d\)[\s\S]*?bindStaff\(d\)/);assert.match(app,/data-order-search/);assert.match(app,/data-categories-toggle="open"/);assert.match(app,/data-categories-toggle="close"/);assert.match(app,/data-order-category/);assert.match(css,/\.staff-order-category/);assert.match(css,/\.call-button\.is-active\{box-shadow:/);
+  assert.match(app,/function renderKitchen\(d\)[\s\S]*?bindStaff\(d\)/);assert.match(app,/data-kitchen-state-start/);assert.match(app,/response\.headers\.get\('date'\)/);assert.match(app,/startKitchenElapsedTimer\(\)/);assert.match(app,/data-order-search/);assert.match(app,/data-categories-toggle="open"/);assert.match(app,/data-categories-toggle="close"/);assert.match(app,/data-order-category/);assert.match(css,/\.kitchen-order-elapsed/);assert.match(css,/\.staff-order-category/);assert.match(css,/\.call-button\.is-active\{box-shadow:/);
 });
 
 test('historico gerencial preserva comandas separadas, horarios e consulta por mesa',async()=>{
