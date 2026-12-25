@@ -305,6 +305,32 @@ export function seedDemoScenario(rid=koi?.id) {
     for(const [name,quantity] of scenarios) {const product=pick(name);if(product)db.prepare("INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,unit_price_cents) VALUES (?,?,?,?,?,?)").run(rid,order,product.id,product.name,quantity,product.price_cents);}
     db.prepare("INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,'created',?)").run(rid,order,server,JSON.stringify({source:'demo',code}));
   }
+  const groupingDemo=[
+    {code:'KOI-G01',table:2,status:'new',createdMinutes:28,stateMinutes:8,items:[{name:'Uramaki salmão',quantity:2,options:[{group:'Molho',value:'Tarê'}],note:'Pouco tarê'},{name:'Chá verde gelado',quantity:1,options:[],note:'Levar junto'}]},
+    {code:'KOI-G02',table:5,status:'new',createdMinutes:23,stateMinutes:5,items:[{name:'Uramaki salmão',quantity:3,options:[{group:'Molho',value:'Tarê'}],note:'Sem cebolinha'}]},
+    {code:'KOI-G03',table:7,status:'new',createdMinutes:18,stateMinutes:3,items:[{name:'Uramaki salmão',quantity:1,options:[{group:'Molho',value:'Ponzu'}],note:'Molho à parte'}]},
+    {code:'KOI-G04',table:8,status:'preparing',createdMinutes:47,stateMinutes:17,items:[{name:'Temaki salmão',quantity:2,options:[{group:'Arroz',value:'Sem arroz'}],note:'Sem cebolinha'}]},
+    {code:'KOI-G05',table:1,status:'preparing',createdMinutes:39,stateMinutes:11,items:[{name:'Temaki salmão',quantity:1,options:[{group:'Arroz',value:'Sem arroz'}],note:'Pouco salmão'}]},
+    {code:'KOI-G06',table:2,status:'ready',createdMinutes:65,stateMinutes:6,items:[{name:'Hot roll',quantity:2,options:[{group:'Quantidade',value:'10 peças'}],note:'Molho à parte'}]},
+    {code:'KOI-G07',table:5,status:'ready',createdMinutes:58,stateMinutes:3,items:[{name:'Hot roll',quantity:1,options:[{group:'Quantidade',value:'10 peças'}],note:'Sem cebolinha'}]}
+  ];
+  const groupingDemoExists=Boolean(db.prepare("SELECT 1 FROM tabs WHERE restaurant_id=? AND code LIKE 'KOI-G%' LIMIT 1").get(rid));
+  const groupingProducts=db.prepare("SELECT id,name,price_cents FROM products WHERE restaurant_id=? AND kind='menu'").all(rid),groupingProduct=name=>groupingProducts.find(product=>product.name===name);
+  const groupingDate=minutesAgo=>new Date(Date.now()-minutesAgo*60_000).toISOString().replace('T',' ').slice(0,19);
+  for(const sample of groupingDemo) {
+    let tab=db.prepare('SELECT id FROM tabs WHERE restaurant_id=? AND code=?').get(rid,sample.code);
+    if(!tab){const table=db.prepare('SELECT id FROM dining_tables WHERE restaurant_id=? AND number=? AND active=1').get(rid,sample.table);if(table)tab={id:Number(db.prepare('INSERT INTO tabs(restaurant_id,table_id,code,customer_token,customer_access_code,label,opened_by) VALUES (?,?,?,?,?,?,?)').run(rid,table.id,sample.code,randomBytes(32).toString('base64url'),makeCustomerAccessCode(),`Teste agrupamento - ${sample.code}`,server).lastInsertRowid)};}
+    if(!tab||db.prepare('SELECT 1 FROM orders WHERE tab_id=? LIMIT 1').get(tab.id))continue;
+    const createdAt=groupingDate(sample.createdMinutes),updatedAt=groupingDate(sample.stateMinutes),orderId=Number(db.prepare('INSERT INTO orders(restaurant_id,tab_id,source,status,created_at,updated_at) VALUES (?,?,\'server\',?,?,?)').run(rid,tab.id,sample.status,createdAt,updatedAt).lastInsertRowid),insertItem=db.prepare('INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents) VALUES (?,?,?,?,?,?,?,?)');
+    for(const item of sample.items){const product=groupingProduct(item.name);if(product)insertItem.run(rid,orderId,product.id,product.name,item.quantity,JSON.stringify(item.options),item.note,product.price_cents);}
+    db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json,created_at) VALUES (?,?,?,\'created\',?,?)').run(rid,orderId,server,JSON.stringify({source:'demo',code:sample.code,items:sample.items.map(item=>({name:item.name,quantity:item.quantity}))}),createdAt);
+    if(sample.status!=='new')db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json,created_at) VALUES (?,?,?,\'status_changed\',?,?)').run(rid,orderId,server,JSON.stringify({status:sample.status}),updatedAt);
+  }
+  if(!groupingDemoExists){
+    db.prepare('INSERT INTO kitchen_grouping_settings(restaurant_id,enabled) VALUES (?,1) ON CONFLICT(restaurant_id) DO UPDATE SET enabled=1 WHERE kitchen_grouping_settings.updated_by IS NULL').run(rid);
+    for(const name of ['Uramaki salmão','Temaki salmão','Hot roll']){const product=groupingProduct(name);if(product)db.prepare(`INSERT INTO kitchen_grouping_products(restaurant_id,product_id,enabled) VALUES (?,?,1)
+      ON CONFLICT(restaurant_id,product_id) DO UPDATE SET enabled=1 WHERE kitchen_grouping_products.updated_by IS NULL`).run(rid,product.id);}
+  }
   const d02=db.prepare("SELECT id FROM tabs WHERE restaurant_id=? AND code='KOI-D02'").get(rid),existingCall=d02&&db.prepare("SELECT id FROM service_calls WHERE tab_id=?").get(d02.id);
   if(d02&&!existingCall)db.prepare("INSERT INTO service_calls(restaurant_id,tab_id,message,assigned_user_id) VALUES (?,?,?,?)").run(rid,d02.id,'Pedir mais shari e confirmar alergia',server);
 }
