@@ -8,6 +8,8 @@ import QRCode from 'qrcode';
 import Busboy from 'busboy';
 import sharp from 'sharp';
 import { dataRoot, db, makeCustomerAccessCode, restaurantBySlug, safeRestaurantState, staffPermissionCatalog, uploadRoot } from './db.mjs';
+import { createPermissionAccess } from './features/team/permissions.mjs';
+import { createMenuPublicRoutes } from './features/menu/public-routes.mjs';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const port = Number(process.env.PORT ?? 4173);
@@ -21,17 +23,8 @@ function requestBaseUrl(req){
 }
 const send = (res,status,data) => { res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data)); };
 const fail = (res,status,message) => send(res,status,{error:message});
-function effectivePermissions(user){
-  const permissions=Object.fromEntries(Object.keys(staffPermissionCatalog).map(key=>[key,false]));
-  if(user.role==='manager')return Object.fromEntries(Object.keys(permissions).map(key=>[key,true]));
-  if(user.role_id)for(const row of db.prepare('SELECT permission_key FROM staff_role_permissions WHERE role_id=?').all(user.role_id))if(row.permission_key in permissions)permissions[row.permission_key]=true;
-  let stored=[];try{stored=JSON.parse(user.additional_permissions_json||'[]');}catch{}
-  if(Array.isArray(stored))for(const key of stored)if(key in permissions)permissions[key]=true;
-  return permissions;
-}
-const can=(user,key)=>user.role==='manager'||effectivePermissions(user)[key]===true;
+const {effectivePermissions,can,hasAdminAccess}=createPermissionAccess({db,staffPermissionCatalog});
 const auditStaff=(restaurantId,actorId,action,subjectUserId=null,details={})=>db.prepare('INSERT INTO staff_audit_events(restaurant_id,actor_id,subject_user_id,action,details_json) VALUES (?,?,?,?,?)').run(restaurantId,actorId,subjectUserId,action,JSON.stringify(details));
-const hasAdminAccess=user=>user.role==='manager'||['manageSettings','manageProducts','managePromotions','manageTables','manageTeam'].some(key=>effectivePermissions(user)[key]);
 async function body(req) {
   let raw=''; for await(const chunk of req) { raw += chunk; if(raw.length>128_000) throw Object.assign(new Error('Corpo muito grande'),{status:413}); }
   try { return raw ? JSON.parse(raw) : {}; } catch { throw Object.assign(new Error('JSON inválido'),{status:400}); }
@@ -83,6 +76,7 @@ const activePromotions = (rid,now=new Date()) => {
       prices:Object.fromEntries(db.prepare('SELECT product_id,discount_price_cents FROM promotion_products WHERE promotion_id=?').all(p.id).map(row=>[row.product_id,row.discount_price_cents]))}))
     .filter(p=>!p.days.length||p.days.includes(day));
 };
+const menuPublicRoutes=createMenuPublicRoutes({db,dataRoot,uploadRoot,restaurantBySlug,activePromotions,send,fail,readFile,resolve,sep});
 const validDate=value=>{
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
   const date=new Date(`${value}T00:00:00.000Z`);return !Number.isNaN(date.valueOf())&&date.toISOString().slice(0,10)===value;
@@ -263,16 +257,7 @@ const server=createServer(async(req,res)=>{
     if(req.method==='GET'&&path==='/'&&url.searchParams.get('restaurant')&&url.searchParams.get('tab')) {
       res.writeHead(302,{location:'/', 'cache-control':'no-store'});return res.end();
     }
-    let imageMatch=path.match(/^\/api\/public\/([^/]+)\/products\/(\d+)\/image$/);
-    if(imageMatch&&req.method==='GET') {
-      const restaurant=restaurantBySlug(imageMatch[1]);
-      const product=restaurant&&db.prepare('SELECT image_path FROM products WHERE id=? AND restaurant_id=?').get(Number(imageMatch[2]),restaurant.id);
-      if(!product?.image_path.startsWith('uploads/')) return fail(res,404,'Imagem não encontrada');
-      const file=resolve(dataRoot,product.image_path);
-      if(!file.startsWith(uploadRoot+sep)) return fail(res,404,'Imagem não encontrada');
-      try { const data=await readFile(file);res.writeHead(200,{'content-type':'image/webp','cache-control':'public, max-age=3600','x-content-type-options':'nosniff'});return res.end(data); }
-      catch { return fail(res,404,'Imagem não encontrada'); }
-    }
+    if(await menuPublicRoutes(req,res,path))return;
     if(path.startsWith('/api/')) {
       const demoLinks=path.match(/^\/api\/public\/([^/]+)\/demo-links$/);
       if(req.method==='GET'&&demoLinks) {
@@ -307,14 +292,6 @@ const server=createServer(async(req,res)=>{
         }
         if(req.method==='POST'&&tableEntry[3]) {const input=await body(req),tab=db.prepare("SELECT customer_token FROM tabs WHERE restaurant_id=? AND table_id=? AND id=? AND status='open'").get(restaurant.id,table.id,Number(input.tabId));if(!tab)return fail(res,404,'Comanda não encontrada');return send(res,200,{state:'ready',customerToken:tab.customer_token});}
         return fail(res,405,'Método não permitido');
-      }
-      const landing=path.match(/^\/api\/public\/([^/]+)\/landing$/);
-      if(landing&&req.method==='GET') {
-        const restaurant=restaurantBySlug(landing[1]);if(!restaurant)return fail(res,404,'Restaurante não encontrado');
-        const qrMode=db.prepare('SELECT qr_mode FROM restaurant_qr_settings WHERE restaurant_id=?').get(restaurant.id)?.qr_mode||'table';
-        const categories=db.prepare('SELECT id,name,sort_order FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurant.id);
-        const products=db.prepare('SELECT id,category_id,name,description,price_cents,kind,image_path FROM products WHERE restaurant_id=? AND available=1 ORDER BY category_id,id').all(restaurant.id).map(product=>({...product,imageUrl:product.image_path?.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${product.id}/image`:product.image_path}));
-        return send(res,200,{restaurant:{slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color},qrMode,categories,products,promotions:activePromotions(restaurant.id)});
       }
       const cardEntry=path.match(/^\/api\/public\/([^/]+)\/card\/([^/]+)$/);
       if(cardEntry&&req.method==='GET') {
