@@ -14,7 +14,7 @@ export const staffPermissionCatalog={
   viewOpenTabs:'Ver comandas abertas',viewClosedTabs:'Ver histórico encerrado',openTabs:'Abrir comandas e entregar cartões',
   transferTabs:'Transferir comandas',finalizeTabs:'Finalizar ou reabrir comandas',combinedCharge:'Consultar cobrança conjunta',
   resolveCloseOrders:'Resolver pedidos no fechamento',viewCalls:'Ver chamados',manageCalls:'Assumir e concluir chamados',
-  viewOrders:'Ver fila de pedidos',placeOrders:'Lançar pedidos na comanda',cancelOrders:'Cancelar pedidos',advanceOrders:'Avançar pedidos na cozinha',updateOrderStatus:'Alterar qualquer estado de pedido',manageProducts:'Gerenciar cardápio',managePromotions:'Gerenciar promoções',
+  viewOrders:'Ver fila de pedidos',placeOrders:'Lançar pedidos na comanda',cancelOrders:'Cancelar pedidos',advanceOrders:'Avançar pedidos na cozinha',markOrdersServed:'Confirmar entrega de pedidos',updateOrderStatus:'Alterar qualquer estado de pedido',manageProducts:'Gerenciar cardápio',managePromotions:'Gerenciar promoções',
   manageTeam:'Gerenciar equipe e permissões',manageTables:'Gerenciar mesas e cartões',manageSettings:'Gerenciar configurações do restaurante',
   viewArrivals:'Ver chegadas de clientes',manageArrivals:'Resolver chegadas de clientes',kitchenQueue:'Acessar fila da cozinha'
 };
@@ -339,7 +339,7 @@ seedDemoScenario();
 const permissionKeys=Object.keys(staffPermissionCatalog),legacyDefaults={
   manager:permissionKeys,
   cashier:['viewOpenTabs','viewClosedTabs','finalizeTabs','combinedCharge','resolveCloseOrders','viewCalls','manageCalls','viewOrders','viewArrivals','manageArrivals'],
-  server:['viewOpenTabs','openTabs','transferTabs','viewCalls','manageCalls','viewOrders','placeOrders','cancelOrders','viewArrivals','manageArrivals'],
+  server:['viewOpenTabs','openTabs','transferTabs','viewCalls','manageCalls','viewOrders','placeOrders','cancelOrders','markOrdersServed','viewArrivals','manageArrivals'],
   kitchen:['viewOrders','advanceOrders','kitchenQueue']
 };
 const defaultRoleNames={manager:'Gerente',server:'GarÃ§om',kitchen:'Cozinha',cashier:'Caixa'};

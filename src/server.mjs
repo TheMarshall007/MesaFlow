@@ -557,10 +557,12 @@ const server=createServer(async(req,res)=>{
           if(req.method==='PATCH'&&(m= sub.match(/^\/orders\/(\d+)$/))) {
             const input=await body(req),orderId=Number(m[1]);
             if(input.status==='cancelled'&&!can(user,'cancelOrders'))return fail(res,403,'Sem permissão para cancelar pedidos');
-            if(input.status!=='cancelled'&&!can(user,'updateOrderStatus')&&!can(user,'advanceOrders'))return fail(res,403,'Sem permissão para atualizar pedidos');
             if(!['new','preparing','ready','served','cancelled'].includes(input.status)) return fail(res,400,'Estado inválido');
+            if(input.status==='served'&&!can(user,'markOrdersServed'))return fail(res,403,'Sem permissão para confirmar entregas');
+            if(input.status!=='cancelled'&&!can(user,'updateOrderStatus')&&!can(user,'advanceOrders')&&!(input.status==='served'&&can(user,'markOrdersServed')))return fail(res,403,'Sem permissão para atualizar pedidos');
             const order=db.prepare("SELECT o.id,o.status,o.tab_id,t.status AS tab_status FROM orders o JOIN tabs t ON t.id=o.tab_id WHERE o.id=? AND o.restaurant_id=?").get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');if(order.tab_status==='closed'&&!can(user,'viewClosedTabs')&&!can(user,'finalizeTabs'))return fail(res,404,'Pedido não encontrado');
-            if(input.status!=='cancelled'&&can(user,'advanceOrders')&&!can(user,'updateOrderStatus')&&{new:'preparing',preparing:'ready',ready:'served'}[order.status]!==input.status)return fail(res,403,'Transição de preparo não permitida');
+            if(input.status==='served'&&order.status!=='ready'&&!can(user,'updateOrderStatus'))return fail(res,403,'O pedido precisa estar pronto para confirmar a entrega');
+            if(input.status!=='cancelled'&&input.status!=='served'&&can(user,'advanceOrders')&&!can(user,'updateOrderStatus')&&{new:'preparing',preparing:'ready'}[order.status]!==input.status)return fail(res,403,'Transição de preparo não permitida');
             if(input.status==='cancelled') {
               const festivalOrder=db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS count FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND p.kind='festival'`).get(orderId).count;
               if(festivalOrder) {
@@ -616,6 +618,7 @@ const server=createServer(async(req,res)=>{
             const input=await body(req),tab=db.prepare("SELECT * FROM tabs WHERE id=? AND restaurant_id=? AND status='open'").get(Number(input.tabId),restaurant.id),order=db.prepare("SELECT * FROM orders WHERE id=? AND tab_id=? AND status IN ('new','preparing','ready')").get(Number(input.orderId),tab?.id);
             if(!tab||!order)return fail(res,404,'Comanda ou pedido pendente não encontrado');
             const action=input.action;
+            if(action==='served'&&!can(user,'markOrdersServed'))return fail(res,403,'Sem permissão para confirmar entregas');
             const observation=String(input.observation||'').trim().slice(0,500);
             if(action==='served') {db.prepare("UPDATE orders SET status='served',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(order.id);db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)').run(restaurant.id,order.id,user.id,'marked_served_at_close',JSON.stringify({actor:user.display_name,observation}));}
             else if(action==='cancelled') {const reason=String(input.reason||'').trim().slice(0,500);if(reason.length<3)return fail(res,400,'Informe o motivo do cancelamento');db.prepare("UPDATE orders SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(order.id);db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)').run(restaurant.id,order.id,user.id,'cancelled_at_close',JSON.stringify({reason,observation,actor:user.display_name}));}
