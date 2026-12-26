@@ -16,10 +16,16 @@ export default function useStaffState(slug,initialState){
 
   useEffect(()=>{
     const events=new EventSource(staffApiPath(slug,'/events'));
-    const reload=()=>refresh().catch(()=>{});
+    let queued=false;
+    const isEditing=()=>Boolean(document.querySelector('[role="dialog"]'))||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName);
+    const reload=()=>{if(isEditing()){queued=true;return;}refresh().catch(()=>{});};
+    const flush=()=>{if(queued&&!isEditing()){queued=false;refresh().catch(()=>{});}};
+    const onFocusOut=()=>setTimeout(flush,0);
+    const onVisibility=()=>{if(!document.hidden)flush();};
     const recoveryPoll=setInterval(reload,10000);
     for(const name of ['orders_changed','calls_changed','kitchen_grouping_changed'])events.addEventListener(name,reload);
-    return ()=>{events.close();clearInterval(recoveryPoll);};
+    document.addEventListener('focusout',onFocusOut);document.addEventListener('visibilitychange',onVisibility);
+    return ()=>{events.close();clearInterval(recoveryPoll);document.removeEventListener('focusout',onFocusOut);document.removeEventListener('visibilitychange',onVisibility);};
   },[refresh,slug]);
 
   return {data,error,loading,refresh};
