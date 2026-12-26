@@ -75,3 +75,11 @@
 .service-demo-progress{height:3px;margin-top:9px;overflow:hidden;border-radius:99px;background:color-mix(in srgb,var(--gold) 16%,var(--surface))}
 .service-demo-progress>span{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 75%,#fff),var(--gold));box-shadow:0 0 8px color-mix(in srgb,var(--gold) 42%,transparent)}
 @media(max-width:700px){.story-service-visual{width:100%;margin-left:0;height:auto;aspect-ratio:1.16}.story-service-visual .story-art--service-passers .story-slot--passer-right-to-left{left:57%;width:62%;height:100%}.story-service-visual .story-art--service-passers .story-slot--passer-left-to-right{left:-17%;width:70%;height:100%}}
+
+/* Detalhes no catálogo completo */
+.landing-full-menu .landing-product-detail{max-width:760px;margin:20px auto 0;padding:clamp(16px,3vw,26px);}
+.landing-full-menu .landing-product-detail img{display:block;max-height:420px;object-fit:cover;}
+.landing-full-menu .landing-product-detail h3{margin:8px 0;color:var(--text);font:600 clamp(22px,3vw,30px)/1.2 'Playfair Display',Georgia,serif;}
+.landing-full-menu .landing-product-detail p:not(.eyebrow){font-size:14px;line-height:1.6;}
+.landing-full-menu .landing-product-detail strong{font-size:16px;}
+.landing-full-menu .landing-product-detail small{font-size:12px;}
