@@ -16,11 +16,17 @@ const suites=[
   'test/features/qa-browser-parity.test.mjs'
 ];
 
-test('MESA-049: valida fluxos React, permissões e limites visuais documentados',()=>{
+test('MESA-058: valida fluxos React e contratos da comparação autenticada',()=>{
   const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...suites],{
     encoding:'utf8',
     timeout:120_000
   });
   assert.equal(result.error,undefined,result.error?.message);
   assert.equal(result.status,0,`${result.stdout}\n${result.stderr}`);
+});
+
+test('MESA-058 documenta fonte, resultado de captura, bloqueios e pendências sem certificar paridade',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const report=await readFile(new URL('../../docs/migration-parity/MESA-058-consolidacao-qa.md',import.meta.url),'utf8');
+  for(const phrase of ['QA MesaFlow 2026-12-26 auditoria visual.md','1554152','equipe-login-falha','Câmera','Upload','pendências','aceite humano']) assert.ok(report.includes(phrase),`relatório não registra: ${phrase}`);
 });

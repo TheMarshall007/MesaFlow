@@ -14,6 +14,12 @@ test('runner exige navegador real e grava bloqueio sem aprovar paridade quando i
   assert.match(runner,/não certificam comparação/);
 });
 
+test('runner registra falha de login legado e não tenta comparar abas autenticadas sem sessão',()=>{
+  assert.match(runner,/equipe-login-falha/);
+  assert.match(runner,/if\(!authenticated\)/);
+  assert.match(runner,/painéis autenticados não são comparáveis/);
+});
+
 test('comparação fixa viewports, comanda seed, rolagem e lista de áreas da demanda',()=>{
   for(const value of ['1440x900','390x844','KOI-101','window.scrollTo(0,0)','landing','cliente','qr-mesa-invalido','tables','orders','calls','menu','promos','settings']) assert.ok(runner.includes(value),`runner não cobre ${value}`);
   assert.match(runner,/Emul.*device/);

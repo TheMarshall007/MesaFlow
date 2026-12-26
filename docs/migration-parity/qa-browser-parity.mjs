@@ -74,11 +74,12 @@ async function clickText(page,text) {
   await new Promise(done=>setTimeout(done,600));
 }
 async function login(page) {
-  await clickText(page,'Entrar na equipe');
+  const needsOpen=await page.evaluate('[...document.querySelectorAll("button,a")].some(button=>button.textContent.trim()==="Entrar na equipe")');
+  if(needsOpen) await clickText(page,'Entrar na equipe');
   await page.evaluate(`(()=>{const fields=[...document.querySelectorAll('input')],set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;[['gerente',fields[0]],['1234',fields[1]],['MESA-048 QA',fields[2]]].forEach(([value,input])=>{if(input){set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}});document.querySelector('form[role="dialog"]')?.requestSubmit()})()`);
   await new Promise(done=>setTimeout(done,1400));
   const ok=await page.evaluate('document.querySelector("nav[aria-label]") !== null');
-  if(!ok)throw new Error('Login demo não chegou ao painel; confira o estado inicial do navegador.');
+  return ok;
 }
 function stop(child) { if(child && child.exitCode===null) child.kill(); }
 
@@ -115,11 +116,20 @@ try {
       await navigate(page,`${base}${states[2][1]}`); await screenshot(page,resolve(output,`${version}-${size.name}-cliente.png`));
       await navigate(page,`${base}${states[3][1]}`); await screenshot(page,resolve(output,`${version}-${size.name}-equipe-login.png`));
       if(version==='react') {
-        const loginButton=await page.evaluate('[...document.querySelectorAll("button")].some(button=>button.textContent.trim()==="Entrar na equipe")');
-        if(loginButton) await login(page);
+        const loginAvailable=await page.evaluate('[...document.querySelectorAll("button")].some(button=>button.textContent.trim()==="Entrar na equipe") || document.querySelectorAll("input").length>=2');
+        if(loginAvailable && !await login(page)) throw new Error('Login demo React não chegou ao painel.');
       } else {
-        // The legacy manager crash is a recorded QA limitation. Capture the accessible staff login state.
-        await page.evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Entrar na equipe'));b?.click()})()`);
+        // Attempt the same seeded manager credentials; preserve the failure as evidence if legacy cannot reach its panel.
+        const loginButton=await page.evaluate('[...document.querySelectorAll("button")].some(button=>button.textContent.trim()==="Entrar na equipe")');
+        if(loginButton) {
+          await page.evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Entrar na equipe');b?.click()})()`);
+          await new Promise(done=>setTimeout(done,300));
+          const authenticated=await login(page);
+          if(!authenticated) {
+            await screenshot(page,resolve(output,`${version}-${size.name}-equipe-login-falha.png`));
+            continue;
+          }
+        }
       }
       for(const [key,label] of sections) {
         try { if(version==='react') await clickText(page,label); else await clickText(page,label); }
@@ -137,13 +147,13 @@ try {
     `Gerado em ${new Date().toISOString()}. Chrome/Edge: \`${browserPath}\`. Viewports: 1440×900 e 390×844.`,
     'Banco SQLite recém-criado e temporário; usuário gerente `gerente` / PIN `1234`; comanda cliente `KOI-101`; rolagem no topo antes de cada captura.','',
     `**Fonte legada capturada:** ${sourceLabel}. As duas versões usaram o mesmo backend/API temporário.`,
-    '**Limitação:** a referência exigida é o commit `1554152`, mas não foi exportada automaticamente pelo runner. Sem `MESAFLOW_LEGACY_PUBLIC` apontando para um `public/` extraído desse commit, as capturas legadas representam o `public/` atual e não certificam comparação contra aquela revisão. A sessão gerente do legado tem o erro conhecido `orderRows is not a function`; seus painéis autenticados não são considerados comparáveis. Câmera e upload real não foram exercitados. **Paridade visual não aprovada.**','',
+    '**Limitação:** a referência exigida é o commit `1554152`, mas não foi exportada automaticamente pelo runner. Sem `MESAFLOW_LEGACY_PUBLIC` apontando para um `public/` extraído desse commit, as capturas legadas representam o `public/` atual e não certificam comparação contra aquela revisão. O login legado é tentado com as mesmas credenciais; se não alcançar o painel, a captura `equipe-login-falha` registra o estado e painéis autenticados não são comparáveis. A falha `orderRows is not a function` já foi observada em QA anterior. Câmera e upload real não foram exercitados. **Paridade visual não aprovada.**','',
     '## Diferenças conhecidas do QA','',
     '- O cabeçalho da landing estava ausente no React; a entrada da equipe do React exibia formulário direto, enquanto o legado exibia botão para abrir login.',
     '- QR inválido: título genérico no React e títulos específicos no legado; cabeçalho também divergia.',
     '- O painel legado da gerente falha após autenticação com `orderRows is not a function`; não corrigir o legado nesta migração.','',
     '## Capturas','',...evidence.map(file=>`- [${file}](evidence/MESA-048/${file})`),'',
-    'As imagens são evidências de tela, não aprovação automática de pixels. Compare os pares de mesmo nome de viewport/estado; arquivos `unavailable` registram ações de seção ausentes.',''
+    'As imagens são evidências de tela, não aprovação automática de pixels. Compare os pares de mesmo nome de viewport/estado; `unavailable` indica ação/aba ausente e `equipe-login-falha` indica que o estado autenticado não foi alcançado.',''
   ];
   await writeFile(reportFile,lines.join('\n'),'utf8');
   console.log(`Relatório: ${reportFile}`); console.log(`Capturas: ${evidence.length} em ${output}`);
