@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { proxyApiRequest } from './legacy-api-proxy.mjs';
 
 const projectRoot = resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const publicRoot = resolve(projectRoot, 'public');
+const publicRoot = resolve(process.env.MESAFLOW_LEGACY_PUBLIC || resolve(projectRoot, 'public'));
 const databaseDir = await mkdtemp(resolve(tmpdir(), 'mesaflow-parity-'));
 const databaseFile = resolve(databaseDir, 'demo.sqlite');
 const backendOrigin = new URL('http://127.0.0.1:4173');
@@ -20,7 +20,7 @@ const legacy = createServer(async (request, response) => {
   }
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
-    const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    const relative = pathname === '/' || pathname.startsWith('/r/') ? 'index.html' : pathname.replace(/^\/+/, '');
     const file = resolve(publicRoot, relative);
     if (file !== publicRoot && !file.startsWith(publicRoot + sep)) throw new Error('invalid path');
     const info = await stat(file);

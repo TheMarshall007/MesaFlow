@@ -43,6 +43,12 @@ Os caminhos de rota abaixo são abertos no mesmo restaurante demo (`koi-sushi`).
 
 Esse modo não muda rotas nem configuração de produção: são processos locais, portas distintas e arquivos do workspace. A porta `4173` precisa estar livre. O servidor legado local é somente leitura de arquivos `public/`, com proxy de API para o backend demo.
 
+### MESA-048: comparador local
+
+Execute `node docs/migration-parity/qa-browser-parity.mjs` para subir legado, React e backend com SQLite temporário, controlar Chrome/Edge por DevTools e salvar pares em `docs/migration-parity/evidence/MESA-048/`. Inclui landing, QR inválido, cliente, login da equipe e áreas de operação/administração em 1440×900 e 390×844, com scroll no topo e dados demo no mesmo SQLite temporário.
+
+Defina `MESAFLOW_LEGACY_PUBLIC` para uma exportação somente leitura do `public/` do commit `1554152`; sem ela, o runner compara com o `public/` atual e declara essa limitação. O runner não consulta nem altera Git. `CHROME_PATH` e `EDGE_PATH` selecionam instalações fora dos caminhos padrão. Sem DevTools acessível, ele registra `BLOQUEADO` e não aprova paridade. O erro legado conhecido `orderRows is not a function` impede validar os painéis administrativos autenticados; câmera e upload real não são exercitados.
+
 ## Capturas e bloqueios
 
 | Item | Estado |
