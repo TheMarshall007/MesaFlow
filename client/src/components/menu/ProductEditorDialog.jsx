@@ -1,3 +1,4 @@
+import ModalOverlay from '../ui/ModalOverlay.jsx';
 import {useState} from 'react';
 import {requestJson} from '../../services/api.js';
 
@@ -27,7 +28,7 @@ export default function ProductEditorDialog({slug,product,categories,onClose,onS
       await onSaved();onClose();
     }catch(saveError){setError(saveError.message);setSaving(false);}
   }
-  return <div className="dialog-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!saving)onClose();}}><form className="dialog-card product-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="product-editor-title" onSubmit={submit}>
+  return <ModalOverlay onDismiss={()=>{if(!saving)onClose();}}><form className="dialog-card product-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="product-editor-title" onSubmit={submit}>
     <button type="button" className="dialog-close" onClick={onClose} aria-label="Fechar" disabled={saving}>×</button><p className="eyebrow">CATÁLOGO</p><h2 id="product-editor-title">{product?'Editar produto':'Adicionar produto'}</h2>
     <label className="field">Nome<input required maxLength={120} value={values.name} onChange={event=>update('name',event.target.value)}/></label>
     <label className="field">Categoria<select value={values.categoryId} onChange={event=>update('categoryId',event.target.value)}><option value="">Sem categoria</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
@@ -40,5 +41,5 @@ export default function ProductEditorDialog({slug,product,categories,onClose,onS
     <label className="field">Foto do produto<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>setImage(event.target.files?.[0]||null)}/><small>JPEG, PNG ou WebP, até 8 MB.</small></label>
     {product?.imageUrl&&<img className="product-editor-preview" src={product.imageUrl} alt={`Foto de ${product.name}`}/>}
     {error&&<p className="error-message" role="alert">{error}</p>}<div className="row-actions"><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving}>{saving?'Salvando…':product?'Salvar alterações':'Cadastrar produto'}</button></div>
-  </form></div>;
+  </form></ModalOverlay>;
 }

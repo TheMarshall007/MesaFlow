@@ -1,3 +1,4 @@
+import ModalOverlay from '../../components/ui/ModalOverlay.jsx';
 ﻿import {useState} from 'react';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
@@ -7,7 +8,7 @@ import {staffApiPath} from '../../hooks/team/useStaffState.js';
 import {normalizeTeamSearch} from '../../services/team/team-access.js';
 
 function InviteDialog({invite,onClose}){
-  return <div className="dialog-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="invite-result-title"><button type="button" className="dialog-close" aria-label="Fechar" onClick={onClose}>×</button><p className="eyebrow">CONVITE DA EQUIPE</p><h2 id="invite-result-title">Convite pronto</h2><p className="subtle">Compartilhe este QR ou endereço com a pessoa. O convite expira em 24 horas e só pode ser usado uma vez.</p><img className="invite-qr" src={invite.qrDataUrl} alt="QR para ativar o acesso da equipe"/><label className="field">Endereço de ativação<input readOnly value={invite.activationUrl} onFocus={event=>event.target.select()}/></label><button type="button" className="button primary" onClick={async()=>{try{await navigator.clipboard.writeText(invite.activationUrl);}catch{} }}>Copiar endereço</button></section></div>;
+  return <ModalOverlay onDismiss={()=>{onClose();}}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="invite-result-title"><button type="button" className="dialog-close" aria-label="Fechar" onClick={onClose}>×</button><p className="eyebrow">CONVITE DA EQUIPE</p><h2 id="invite-result-title">Convite pronto</h2><p className="subtle">Compartilhe este QR ou endereço com a pessoa. O convite expira em 24 horas e só pode ser usado uma vez.</p><img className="invite-qr" src={invite.qrDataUrl} alt="QR para ativar o acesso da equipe"/><label className="field">Endereço de ativação<input readOnly value={invite.activationUrl} onFocus={event=>event.target.select()}/></label><button type="button" className="button primary" onClick={async()=>{try{await navigator.clipboard.writeText(invite.activationUrl);}catch{} }}>Copiar endereço</button></section></ModalOverlay>;
 }
 
 export default function TeamManagementPage({slug,data,onRefresh}){

@@ -1,3 +1,4 @@
+import ModalOverlay from '../../components/ui/ModalOverlay.jsx';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
 import {getServerClockAnchor,requestJson} from '../../services/api.js';
@@ -49,13 +50,13 @@ function BatchCard({batch,permissions,onStatus,prioritizeOldest,ordersWithIndivi
 function SuggestionDialog({products,eligibleProductIds,onClose,onSubmit}){
   const [productId,setProductId]=useState(''),[enabled,setEnabled]=useState(true),[reason,setReason]=useState(''),[saving,setSaving]=useState(false),[error,setError]=useState('');
   async function submit(event){event.preventDefault();setSaving(true);setError('');try{await onSubmit({productId:Number(productId),enabled,reason});onClose();}catch(saveError){setError(saveError.message);setSaving(false);}}
-  return <div className="dialog-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}><form className="dialog-card kitchen-grouping-suggestion-form" role="dialog" aria-modal="true" aria-labelledby="kitchen-suggestion-title" onSubmit={submit}>
+  return <ModalOverlay onDismiss={()=>{onClose();}}><form className="dialog-card kitchen-grouping-suggestion-form" role="dialog" aria-modal="true" aria-labelledby="kitchen-suggestion-title" onSubmit={submit}>
     <button type="button" className="dialog-close" aria-label="Fechar" onClick={onClose}>×</button><p className="eyebrow">SUGESTÃO PARA A GERÊNCIA</p><h2 id="kitchen-suggestion-title">Sugerir agrupamento</h2>
     <label className="field">Produto<select required value={productId} onChange={event=>{const next=event.target.value;setProductId(next);setEnabled(!eligibleProductIds.includes(Number(next)));}}><option value="">Escolha um produto</option>{products.filter(product=>product.available).map(product=><option value={product.id} key={product.id}>{product.name}{eligibleProductIds.includes(product.id)?' · Agrupável':''}</option>)}</select></label>
     <label className="field">Sugestão<select value={enabled?'true':'false'} onChange={event=>setEnabled(event.target.value==='true')}><option value="true" disabled={eligibleProductIds.includes(Number(productId))}>Habilitar agrupamento</option><option value="false" disabled={!eligibleProductIds.includes(Number(productId))}>Desabilitar agrupamento</option></select></label>
     <label className="field">Motivo (opcional)<textarea maxLength="500" value={reason} onChange={event=>setReason(event.target.value)} placeholder="Como o preparo poderia ser feito em lote?"/></label>
     {error&&<p className="error-message" role="alert">{error}</p>}<div className="row-actions"><button className="button ghost" type="button" onClick={onClose}>Cancelar</button><button className="button primary" type="submit" disabled={saving||!productId}>{saving?'Enviando…':'Enviar recomendação'}</button></div>
-  </form></div>;
+  </form></ModalOverlay>;
 }
 
 export default function KitchenQueuePage({slug,initialState}){

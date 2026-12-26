@@ -1,0 +1,36 @@
+.shared-modal-overlay{
+  position:fixed;
+  inset:0;
+  z-index:1000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:12px;
+  box-sizing:border-box;
+  background:rgba(0,0,0,.7);
+  backdrop-filter:blur(5px);
+}
+.shared-modal-overlay>.dialog-card{
+  position:relative;
+  box-sizing:border-box;
+  width:min(100%,560px);
+  max-width:100%;
+  max-height:calc(100dvh - 24px);
+  min-height:0;
+  margin:0;
+  padding:26px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.shared-modal-overlay>.dialog-card.grid{display:grid;grid-template-columns:minmax(0,1fr)}
+.shared-modal-overlay>.dialog-card:is(.product-editor-dialog,.promotion-editor-dialog,.staff-order-dialog,.close-tab-review-dialog){width:min(100%,780px)}
+.shared-modal-overlay>.dialog-card:has(>.modal-header){padding:0;gap:0;overflow:hidden}
+.shared-modal-overlay>.dialog-card>h2,.shared-modal-overlay>.dialog-card>p{margin:0}
+.shared-modal-overlay>.dialog-card>.dialog-close{position:absolute;top:12px;right:16px}
+@media(max-width:620px){
+  .shared-modal-overlay>.dialog-card{padding:20px 16px}
+  .shared-modal-overlay>.dialog-card:has(>.modal-header){padding:0}
+}
