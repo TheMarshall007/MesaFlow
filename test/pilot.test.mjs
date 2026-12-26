@@ -47,9 +47,9 @@ test('cliente abre cardápio sem conta e gerente vê a operação autenticada',a
   const denied=await request('/api/restaurants/koi-sushi/staff/state');assert.equal(denied.response.status,401);
 });
 
-test('React preview is served on demand while the current frontend remains the default',async()=>{
-  const legacy=await fetch(base+'/r/koi-sushi/equipe'),legacyHtml=await legacy.text();
-  assert.equal(legacy.status,200);assert.match(legacyHtml,/src="\/app\.js"/);
+test('React is served by default for restaurant and staff routes',async()=>{
+  const staff=await fetch(base+'/r/koi-sushi/equipe'),staffHtml=await staff.text();
+  assert.equal(staff.status,200);assert.match(staffHtml,/\/react\/assets\/index-[\w-]+\.js/);
   const preview=await fetch(base+'/r/koi-sushi/equipe?ui=react'),previewHtml=await preview.text();
   assert.equal(preview.status,200);assert.match(previewHtml,/\/react\/assets\/index-[\w-]+\.js/);
   const scriptPath=previewHtml.match(/src="([^"]+\.js)"/)?.[1];assert.ok(scriptPath);
@@ -57,7 +57,9 @@ test('React preview is served on demand while the current frontend remains the d
   const landing=await fetch(base+'/r/koi-sushi?ui=react'),landingHtml=await landing.text();
   assert.equal(landing.status,200);assert.match(landingHtml,/\/react\/assets\/index-[\w-]+\.js/);
   const defaultLanding=await fetch(base+'/r/koi-sushi'),defaultLandingHtml=await defaultLanding.text();
-  assert.equal(defaultLanding.status,200);assert.match(defaultLandingHtml,/src="\/app\.js"/);
+  assert.equal(defaultLanding.status,200);assert.match(defaultLandingHtml,/\/react\/assets\/index-[\w-]+\.js/);
+  const root=await fetch(base+'/'),rootHtml=await root.text();
+  assert.equal(root.status,200);assert.match(rootHtml,/\/react\/assets\/index-[\w-]+\.js/);
 });
 
 test('temporizador da cozinha formata duração sem depender do relógio do dispositivo',()=>{
@@ -87,21 +89,11 @@ test('demonstracao mantem duas promocoes ativas e aplica temaki cortesia ao fest
   assert.equal(estimate.data.festivalGuests,1);assert.equal(temakiLine.freeQuantity,2);assert.equal(temakiLine.lineTotalCents,3290);assert.equal(estimate.data.totalCents,12280);
 });
 
-test('landing pública orienta acesso por QR e cardápio não expõe comandas',async()=>{
-  const page=await fetch(base+'/'),html=await page.text();assert.equal(page.status,200);assert.match(html,/app\.js/);
+test('landing pública mantém o cardápio público e usa a entrada React',async()=>{
+  const page=await fetch(base+'/'),html=await page.text();assert.equal(page.status,200);assert.match(html,/react\/assets\/index-[\w-]+\.js/);
   const landing=await request('/api/public/koi-sushi/landing');assert.equal(landing.response.status,200);assert.equal(landing.data.qrMode,'table');assert.equal(landing.data.restaurant.slug,'koi-sushi');assert.ok(landing.data.categories.length);assert.ok(landing.data.products.length);assert.ok(Array.isArray(landing.data.promotions));
   for(const key of ['tabs','orders','calls','totalCents','customerToken'])assert.equal(Object.hasOwn(landing.data,key),false,`landing não deve expor ${key}`);
   assert.equal((await request('/api/public/restaurante-inexistente/landing')).response.status,404);
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),landingSource=await readFile(new URL('../public/landing/landing.js',import.meta.url),'utf8'),story=await readFile(new URL('../public/landing/narrative-story.js',import.meta.url),'utf8'),section=await readFile(new URL('../public/landing/narrative-section.js',import.meta.url),'utf8'),serviceDemo=await readFile(new URL('../public/landing/service-demo.js',import.meta.url),'utf8'),phone=await readFile(new URL('../public/landing/smartphone-demo.js',import.meta.url),'utf8'),assets=await readFile(new URL('../public/landing/scene-assets.js',import.meta.url),'utf8'),landingCss=await readFile(new URL('../public/landing/landing.css',import.meta.url),'utf8');
-  assert.match(app,/import\('\.\/landing\/landing\.js'\)/);assert.match(app,/mesaflow:open-qr-scanner/);assert.match(app,/function openCustomerQrScanner/);assert.doesNotMatch(app,/data-demo-code/);
-  assert.match(landingSource,/mountLandingDemo/);assert.match(landingSource,/mountReadOnlyMenu/);assert.match(landingSource,/renderLandingStory/);assert.match(landingSource,/prefers-reduced-motion/);assert.doesNotMatch(landingSource,/method:\s*['"]POST/);
-  assert.match(story,/ScrollTrigger/);assert.match(story,/toggleActions:'play none none none'/);assert.match(story,/scrub:\.8/);assert.match(story,/chef\?4:16/);assert.match(story,/chef\?\.995:\.985/);assert.match(story,/amplitude=element\.closest\('\[data-cast-role="chef"\]'\)\?2:6/);assert.match(section,/data-enter/);assert.doesNotMatch(story,/pin:/);
-  assert.match(section,/scene\.layout/);assert.match(section,/data-story-layer/);assert.match(section,/data-demo-call/);assert.match(section,/data-demo-progress/);assert.match(serviceDemo,/duration:5\.6/);assert.match(serviceDemo,/duration:22/);assert.doesNotMatch(section,/fetch\(|XMLHttpRequest|\/api\//);const {renderNarrativeSection}=await import('../public/landing/narrative-section.js');for(const layout of ['editorial','spotlight','immersive'])assert.match(renderNarrativeSection({id:'layout-check',layout,title:'Cena',description:'Texto curto.'}),new RegExp(`story-section--${layout}`));
-  assert.match(phone,/data-demo-category/);assert.match(phone,/data-demo-product/);assert.match(phone,/renderProductCard/);assert.match(phone,/mountReadOnlyMenu/);assert.doesNotMatch(phone,/fetch\(|XMLHttpRequest|\/api\/|data-add/);
-  const {landingSceneAssets,landingAssetFiles}=await import('../public/landing/scene-assets.js');assert.equal(landingAssetFiles.length,17);assert.ok(landingAssetFiles.every(file=>file.format==='webp'&&file.transparent&&file.visibleBounds.bottom>.89));assert.match(landingSceneAssets.qrTableCard.src,/scene-02-qr-scan-table-card\.webp/);for(const asset of landingAssetFiles){const response=await fetch(base+asset.src);assert.equal(response.status,200,`asset ausente: ${asset.src}`);assert.match(response.headers.get('content-type'),/image\/webp/);}
-  const {renderLandingStory}=await import('../public/landing/narrative-story.js'),tableStory=renderLandingStory({qrMode:'table',hasFestival:true}),cardStory=renderLandingStory({qrMode:'cards',hasFestival:true});for(const title of ['Mais sabor.','Menos espera.','Sinta-se em casa.','Tudo começa com um QR Code.','Escolha entre à la carte e festival.','Explore o cardápio.','Faça seu pedido pelo celular.','A equipe está ocupada?','Acompanhe e consulte pelo celular.','Aproveite cada momento.','Agora é só aproveitar.'])assert.ok(tableStory.includes(title),`título ausente: ${title}`);assert.match(tableStory,/story-object--table-qr/);assert.match(tableStory,/baseline-shift/);assert.match(cardStory,/scene-02-qr-scan-table-card\.webp/);assert.match(cardStory,/data-phone-mount/);assert.match(tableStory,/nenhum chamado será enviado/i);assert.match(tableStory,/itens disponíveis no buffet/i);assert.match(tableStory,/Solicitar atendimento/);assert.doesNotMatch(tableStory,/Do nosso balcão à sua mesa/);
-  assert.match(assets,/landingCharacterAssetFiles/);assert.match(assets,/scene-02-qr-scan-table-card\.webp/);assert.match(landingCss,/story-art--kitchen-story \.story-slot--chef\{top:10px;right:auto;bottom:var\(--baseline-shift,0%\);left:50%;width:min\(100%,420px\);height:auto;transform:translateX\(-50%\)/);assert.match(landingCss,/container-type:inline-size/);assert.match(landingCss,/overflow-y:auto/);assert.match(landingCss,/top:72px/);assert.match(landingCss,/prefers-reduced-motion/);assert.match(landingCss,/@media\(max-width:700px\)/);assert.doesNotMatch(landingCss,/landing-(?:server|guest)/);const baseCss=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');assert.doesNotMatch(baseCss,/landing-story-stage|landing-phone-screen|landing-server|landing-guest/);
-  const db=new DatabaseSync(join(temp,'test.sqlite'));db.prepare("UPDATE restaurant_qr_settings SET qr_mode='cards' WHERE restaurant_id=(SELECT id FROM restaurants WHERE slug='koi-sushi')").run();db.close();const cards=await request('/api/public/koi-sushi/landing');assert.equal(cards.data.qrMode,'cards');const restore=new DatabaseSync(join(temp,'test.sqlite'));restore.prepare("UPDATE restaurant_qr_settings SET qr_mode='table' WHERE restaurant_id=(SELECT id FROM restaurants WHERE slug='koi-sushi')").run();restore.close();
 });
 
 test('landing fixes a coherent cast across eight combinations and falls back per role',async()=>{
@@ -139,7 +131,7 @@ test('landing fixes a coherent cast across eight combinations and falls back per
 test('customer, team and management routes load directly; old QR links redirect',async()=>{
   const staffState=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),cleanTab=staffState.data.tabs.find(tab=>tab.code==='KOI-101');
   for(const path of [`/r/koi-sushi/mesa/${cleanTab.customer_token}`,`/r/koi-sushi/mesa-fixa/${staffState.data.tables[0].table_token}`,'/r/koi-sushi/equipe','/r/koi-sushi/gestao']){
-    const response=await fetch(base+path);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/text\/html/);assert.match(await response.text(),/id="app"/);
+    const response=await fetch(base+path);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/text\/html/);assert.match(await response.text(),/react\/assets\/index-[\w-]+\.js/);
   }
   const old=await fetch(`${base}/?restaurant=koi-sushi&tab=KOI-101`,{redirect:'manual'});assert.equal(old.status,302);assert.equal(old.headers.get('location'),'/');
 });

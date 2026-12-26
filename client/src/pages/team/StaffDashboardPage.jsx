@@ -14,14 +14,13 @@ import {applyBrandTheme} from '../../services/brand/applyBrandTheme.js';
 
 const sections=[['overview','Visão geral','viewOpenTabs'],['tables','Mesas e comandas','viewOpenTabs'],['orders','Pedidos','viewOrders'],['calls','Chamados','viewCalls'],['menu','Cardápio','manageProducts'],['promos','Promoções','managePromotions'],['team','Equipe','manageTeam'],['settings','Configurações','manageSettings']];
 
-export default function StaffDashboardPage({slug,initialState,onLeaveReact}){
+export default function StaffDashboardPage({slug,initialState}){
   const {data,error,refresh}=useStaffState(slug,initialState);
   const [activeView,setActiveView]=useState(()=>{const p=initialState.currentUser.permissions||{};return p.viewOpenTabs?'overview':p.openTabs||p.viewClosedTabs?'tables':p.viewCalls||p.manageCalls||p.manageArrivals?'calls':p.viewOrders||p.placeOrders?'orders':p.manageProducts?'menu':p.managePromotions?'promos':p.manageTeam?'team':'settings';}),[notice,setNotice]=useState('');
   const permissions=data.currentUser.permissions||{};
   useEffect(()=>{applyBrandTheme(data.restaurant.primary_color);},[data.restaurant.primary_color]);
   const views=useMemo(()=>sections.filter(([key,,permission])=>!permission||permissions[permission]||key==='tables'&&(permissions.openTabs||permissions.viewClosedTabs)||key==='calls'&&(permissions.manageCalls||permissions.manageArrivals)||key==='orders'&&(permissions.kitchenQueue||permissions.placeOrders)),[permissions]);
   const availableViews=views.filter(([key])=>['overview','calls','orders','tables','menu','promos','team','settings'].includes(key));
-  const canAccessLegacy=views.some(([key])=>!['overview','calls','orders','tables','menu','promos','team','settings'].includes(key));
 
   async function callAction(item,action){
     const suffix=action==='arrival-done'?`/arrivals/${item.id}/done`:`/calls/${item.id}/${action}`;
@@ -33,6 +32,5 @@ export default function StaffDashboardPage({slug,initialState,onLeaveReact}){
   const content=activeView==='calls'?<CallsPage data={data} onAction={callAction}/>:activeView==='orders'?<StaffOrdersPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='tables'?<TableOperationsPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='menu'?<ProductCatalogPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='promos'?<PromotionManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='team'?<TeamManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='settings'?<RestaurantSettingsPage slug={slug} data={data} onRefresh={refresh}/>:<StaffOverviewPage data={data} onView={setActiveView} onAction={callAction}/>;
   return <StaffLayout data={data} slug={slug} views={availableViews} activeView={activeView} onView={setActiveView} onLogout={logout}>
     {notice&&<p role="status" className="kitchen-notice">{notice}</p>}{error&&<p role="alert" className="error-message">{error}</p>}{content}
-    {canAccessLegacy&&<section className="panel react-legacy-bridge"><p className="eyebrow">MIGRAÇÃO EM ANDAMENTO</p><h2>Outras ferramentas da equipe</h2><p className="subtle">Mesas, pedidos, cardápio, promoções, equipe e configurações continuam disponíveis na tela atual enquanto cada fluxo é migrado.</p><button className="button ghost" type="button" onClick={onLeaveReact}>Abrir painel completo</button></section>}
   </StaffLayout>;
 }
