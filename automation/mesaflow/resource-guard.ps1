@@ -79,7 +79,7 @@ function Start-MesaGuardedRun([string]$Script, [string]$Repository, [bool]$Retry
     $config = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'config.json') | ConvertFrom-Json
     $limit = 1024
     if ($config.maxProcessTreeMemoryMB) { $limit = [int]$config.maxProcessTreeMemoryMB }
-    if ($limit -lt 256 -or $limit -gt 4096) { throw 'Limite de memória da árvore inválido (256 a 4096 MB).' }
+    if ($limit -lt 256 -or $limit -gt 8192) { throw 'Limite de memória da árvore inválido (256 a 8192 MB).' }
     $hostLimit = 384
     if ($config.maxPowerShellMemoryMB -gt 0) { $hostLimit = [int]$config.maxPowerShellMemoryMB }
     $hostProcess = [Diagnostics.Process]::GetCurrentProcess()
