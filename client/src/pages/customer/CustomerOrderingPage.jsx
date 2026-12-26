@@ -21,13 +21,13 @@ function formatPromotionItem(item){
 
 export default function CustomerOrderingPage({route}){
   const [customer,setCustomer]=useState(null),[cart,setCart]=useState(()=>new Map()),[estimate,setEstimate]=useState(null);
-  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[sending,setSending]=useState(false),[calling,setCalling]=useState(false),[reviewOpen,setReviewOpen]=useState(false);
-  const dialog=useRef(null),estimateVersion=useRef(0);
+  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[orderError,setOrderError]=useState(''),[sending,setSending]=useState(false),[calling,setCalling]=useState(false),[reviewOpen,setReviewOpen]=useState(false),[estimateRetry,setEstimateRetry]=useState(0);
+  const dialog=useRef(null),estimateVersion=useRef(0),hasLoaded=useRef(false);
   const items=useMemo(()=>[...cart.values()],[cart]);
   const cartCount=items.reduce((sum,item)=>sum+item.quantity,0);
   const loadCustomer=useCallback(async()=>{
-    try{const data=await requestJson(tabPath(route.slug,route.token));setCustomer(data);setError('');}
-    catch(loadError){setError(loadError.message);}
+    try{const data=await requestJson(tabPath(route.slug,route.token));setCustomer(data);setError('');hasLoaded.current=true;}
+    catch(loadError){if(!hasLoaded.current)setError(loadError.message);}
   },[route.slug,route.token]);
 
   useEffect(()=>{
@@ -63,7 +63,7 @@ export default function CustomerOrderingPage({route}){
       }
     },180);
     return ()=>clearTimeout(timer);
-  },[customer,items,route.slug,route.token]);
+  },[customer,items,route.slug,route.token,estimateRetry]);
 
   function addProduct(product,options){
     const key=`${product.id}:${JSON.stringify(options)}`;
@@ -85,11 +85,11 @@ export default function CustomerOrderingPage({route}){
 
   async function sendOrder(event){
     event.preventDefault();if(!items.length||sending)return;
-    setSending(true);
+    setSending(true);setOrderError('');
     try{
       const result=await requestJson(tabPath(route.slug,route.token,'/orders'),{method:'POST',body:JSON.stringify({items:items.map(item=>({productId:item.product.id,quantity:item.quantity,options:item.options,note:item.note||''}))})});
       setCustomer(result);setCart(new Map());setEstimate(null);setReviewOpen(false);setNotice('Pedido enviado à cozinha.');
-    }catch(sendError){setNotice(sendError.message);}
+    }catch(sendError){setOrderError(sendError.message);}
     finally{setSending(false);}
   }
 
@@ -125,12 +125,13 @@ export default function CustomerOrderingPage({route}){
       {customer.qr?.allow_calls&&<><button className="call-button" onClick={callStaff} disabled={calling||Boolean(customer.call)} aria-live="polite"><span className="call-indicator" aria-hidden="true">◉</span><span>{customer.call?'Chamado enviado':calling?'Enviando chamado…':'Chamar um atendente'}</span></button>{notice&&<p className="call-state" role="status">{notice}</p>}</>}
       <p className="footer-note">Seus pedidos ficam vinculados somente à comanda {tab.code}.</p>
     </main>
-    {items.length>0&&customer.qr?.allow_orders&&<div className="cart-bar"><div><strong>{cartCount} {cartCount===1?'item':'itens'} no pedido</strong><span>{estimate?.error||!estimate?`Total estimado ${estimate?money(estimate.totalCents):'Calculando…'}`:`Total estimado ${money(estimate.totalCents)}`}</span></div><button className="button primary" onClick={()=>setReviewOpen(true)}>Revisar e enviar</button></div>}
+    {items.length>0&&customer.qr?.allow_orders&&<div className="cart-bar"><div><strong>{cartCount} {cartCount===1?'item':'itens'} no pedido</strong><span>{estimate?.error?'Não foi possível calcular':!estimate?'Calculando…':`Total estimado ${money(estimate.totalCents)}`}</span></div><button className="button primary" onClick={()=>setReviewOpen(true)}>Revisar e enviar</button></div>}
     <dialog className="dialog customer-order-dialog" ref={dialog} onCancel={()=>setReviewOpen(false)} onClose={()=>setReviewOpen(false)}>
       <form method="dialog" className="dialog-card" onSubmit={sendOrder}><button type="button" className="dialog-close" onClick={()=>setReviewOpen(false)} aria-label="Fechar revisão">×</button><p className="eyebrow">COMANDA {tab.code}</p><h2>Revise seu pedido</h2>
         <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <div className="cart-item" key={item.key}><div><strong>{item.product.name}</strong><small>{item.options.map(option=>`${option.group}: ${option.value}`).join(' · ')||'Sem opções'}</small>{line?.freeQuantity>0&&<small className="promotion-reason">{line.freeQuantity} {line.freeQuantity===1?'unidade como cortesia':'unidades como cortesia'} · {line.promotionName||'Promoção da casa'}</small>}<div className="qty"><button type="button" aria-label="Diminuir quantidade" onClick={()=>updateCart(item.key,{quantity:item.quantity-1})}>−</button><span>{item.quantity}</span><button type="button" aria-label="Aumentar quantidade" onClick={()=>updateCart(item.key,{quantity:item.quantity+1})}>+</button><button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></div><input className="note-input" value={item.note} onChange={event=>updateCart(item.key,{note:event.target.value})} placeholder="Observação para a cozinha (opcional)"/></div><strong>{line?money(line.lineTotalCents):'Calculando…'}</strong></div>;})}</div>
-        <div className="cart-total"><span>Total estimado</span><span>{estimate?money(estimate.totalCents):'Calculando…'}</span></div>
-        {notice&&<p className="hint" role="status">{notice}</p>}
+        <div className="cart-total"><span>Total estimado</span><span>{estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Não foi possível calcular':'Calculando…'}</span></div>
+        {estimate?.error&&<><p className="hint cart-error" role="alert">{estimate.error} Tente novamente.</p><button type="button" className="button ghost full" onClick={()=>setEstimateRetry(value=>value+1)}>Tentar calcular novamente</button></>}
+        {orderError&&<p className="hint cart-error" role="alert">{orderError}</p>}
         <button type="submit" className="button primary full" disabled={sending||!items.length||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button><p className="hint">O pedido vai diretamente para o preparo.</p>
       </form>
     </dialog>
