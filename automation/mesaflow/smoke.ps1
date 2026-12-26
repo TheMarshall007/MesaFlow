@@ -4,11 +4,12 @@ New-Item -ItemType Directory -Force (Join-Path $fixture 'automation\mesaflow') |
 $automation = Join-Path $fixture 'automation\mesaflow'
 Copy-Item (Join-Path $PSScriptRoot 'orchestrator.ps1') $automation
 Copy-Item (Join-Path $PSScriptRoot 'brain-sync.ps1') $automation
+Copy-Item (Join-Path $PSScriptRoot 'resource-guard.ps1') $automation
 @'
 require('node:fs').writeFileSync('result.txt', 'ok');
 '@ | Set-Content -Encoding ASCII (Join-Path $fixture 'mock.cjs')
 @'
-{"maxMinutes":2,"taskMinutes":1,"maxAttempts":2,"codex":"node","codexArgs":["mock.cjs"]}
+{"maxMinutes":2,"taskMinutes":1,"maxAttempts":2,"codex":"node","codexArgs":["mock.cjs"],"windowsNotification":false}
 '@ | Set-Content -Encoding ASCII (Join-Path $automation 'config.json')
 @'
 [{"id":"T1","title":"Smoke","priority":1,"dependsOn":[],"criteria":["result exists"],"paths":["result.txt"],"tests":[{"command":"node","args":["-e","if(require('fs').readFileSync('result.txt','utf8')!=='ok')process.exit(1)"]}]}]

@@ -3,9 +3,23 @@ param(
     [string]$Repository,
     [switch]$PlanOnly,
     [switch]$RetryBlocked,
+    [switch]$GuardedWorker,
     [ValidateSet('none','hibernate','shutdown')][string]$PowerAction = 'none'
 )
 $ErrorActionPreference = 'Stop'
+if (!$PlanOnly) {
+    if (!$GuardedWorker) {
+        . (Join-Path $PSScriptRoot 'resource-guard.ps1')
+        $exitCode = Start-MesaGuardedRun $PSCommandPath $Repository ([bool]$RetryBlocked) $PowerAction
+        exit $exitCode
+    }
+    if (!$env:MESAFLOW_GUARD_EVENT) { throw 'Worker sem proteção de memória.' }
+    $gate = [Threading.EventWaitHandle]::OpenExisting($env:MESAFLOW_GUARD_EVENT)
+    try {
+        if (!$gate.WaitOne(30000)) { throw 'Proteção de memória não inicializada.' }
+    } finally { $gate.Dispose() }
+    Remove-Item Env:\MESAFLOW_GUARD_EVENT -ErrorAction SilentlyContinue
+}
 if (!$Repository) { $Repository = Join-Path $PSScriptRoot '..\..' }
 $Repository = (Resolve-Path $Repository).Path
 $config = Get-Content -Encoding UTF8 -Raw (Join-Path $PSScriptRoot 'config.json') | ConvertFrom-Json
@@ -56,8 +70,8 @@ function Invoke-Git([string]$Dir, [string[]]$Arguments) {
     $process.StartInfo = $info
     [void]$process.Start()
     try {
-        $stdout = $process.StandardOutput.ReadToEndAsync()
-        $stderr = $process.StandardError.ReadToEndAsync()
+        $stdout = [MesaBoundedLogPump]::Capture($process.StandardOutput, 1048576)
+        $stderr = [MesaBoundedLogPump]::Capture($process.StandardError, 65536)
         $process.WaitForExit()
         $output = $stdout.GetAwaiter().GetResult()
         $diagnostic = $stderr.GetAwaiter().GetResult()
@@ -70,15 +84,30 @@ function Quote-Argument([string]$Value) {
     # Windows command line quoting for ProcessStartInfo.Arguments.
     return '"' + [regex]::Replace([regex]::Replace($Value, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
 }
-if (!('MesaLogPump' -as [type])) {
+if (!('MesaBoundedLogPump' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using System.Collections.Concurrent;
-public sealed class MesaLogPump {
+public sealed class MesaBoundedLogPump {
     public readonly ConcurrentQueue<string> Lines = new ConcurrentQueue<string>();
+    public static Task<string> Capture(StreamReader reader, int limit) {
+        return Task.Run(() => {
+            var result = new StringBuilder();
+            var buffer = new char[4096];
+            bool overflow = false;
+            int count;
+            while ((count = reader.Read(buffer, 0, buffer.Length)) > 0) {
+                int take = Math.Min(count, limit - result.Length);
+                if (take > 0) result.Append(buffer, 0, take);
+                if (take < count) overflow = true;
+            }
+            if (overflow) throw new InvalidDataException("Saída Git excedeu o limite de captura.");
+            return result.ToString();
+        });
+    }
     public Task Start(StreamReader reader, string path, bool events) {
         return Task.Run(() => {
             using (var writer = new StreamWriter(path, false, new UTF8Encoding(false))) {
@@ -142,7 +171,7 @@ function Invoke-Bounded([string]$Executable, [string[]]$Arguments, [string]$Dir,
     Write-Host "[$(Get-Date -Format HH:mm:ss)] Iniciando $Executable | pasta: $Dir"
     Write-Host "Logs: $LogBase.stdout.log e $LogBase.stderr.log"
     [void]$process.Start()
-    $pump = New-Object MesaLogPump
+    $pump = New-Object MesaBoundedLogPump
     $outTask = $pump.Start($process.StandardOutput, "$LogBase.stdout.log", $true)
     $errTask = $pump.Start($process.StandardError, "$LogBase.stderr.log", $false)
     $started = Get-Date
@@ -441,9 +470,5 @@ $feedback
         Write-Host "Relatório: $runDir\report.txt"
     }
     if ($lock) { $lock.Dispose() }
-}
-if (!$PlanOnly -and $PowerAction -ne 'none' -and $lock) {
-    if ($PowerAction -eq 'hibernate') { & shutdown.exe /h }
-    else { & shutdown.exe /s /t 60 }
 }
 if ($reason -like 'erro-tecnico*') { exit 1 }

@@ -38,3 +38,9 @@ O limite de tempo total é `maxMinutes`, o limite por tarefa é `taskMinutes` e 
 Por padrão nenhuma ação de energia é executada. Somente após validar o ambiente, use explicitamente `-PowerAction hibernate` ou `-PowerAction shutdown`. A ação ocorre após a gravação do relatório, inclusive em falha ou limite de uso. O desligamento aguarda 60 segundos e pode ser cancelado com `shutdown.exe /a`. Nenhum teste inicial deve usar esses parâmetros.
 
 O sistema não faz push. Os testes e o Codex executam com as permissões do usuário e com a política `workspace-write` para o Codex. Revise a fila e os comandos de teste antes de iniciar.
+
+## Memória e notificações
+
+O supervisor usa um Windows Job Object com limite agregado `maxProcessTreeMemoryMB` para o worker e seus descendentes. Ao atingir 90% do limite, encerra a árvore. O limite adicional `maxPowerShellMemoryMB` monitora o worker. Se a proteção não puder ser aplicada, a execução não inicia. O limite cobre memória comprometida da árvore, e o supervisor permanece fora dela.
+
+Com `windowsNotification: true`, uma notificação da área de trabalho é solicitada após salvar o relatório do supervisor em `runtime/runs/guard-*/guard-report.txt`. A exibição depende das configurações de notificações do Windows e de uma sessão interativa. Testes usam a notificação desativada. A ação de energia, quando solicitada explicitamente, permanece no supervisor.
