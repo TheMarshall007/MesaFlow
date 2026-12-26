@@ -34,7 +34,7 @@ function StoryPhone({mode,restaurant,categories,products}){
 }
 
 function ServiceDemo({scene}){
-  const [phase,setPhase]=useState('problem'),[progress,setProgress]=useState(0),[cycle,setCycle]=useState(0),root=useRef(null);
+  const [phase,setPhase]=useState('problem'),[progress,setProgress]=useState(0),[cycle,setCycle]=useState(0),root=useRef(null),requestPreview=useRef(null);
   useEffect(()=>{
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||false;
     let timers=new Set(),interval=null,visible=false,disposed=false;
@@ -47,15 +47,23 @@ function ServiceDemo({scene}){
       change('sent',12200);change('claimed',15000);change('arrived',17800);
       schedule(()=>{if(interval){clearInterval(interval);interval=null;}setPhase('problem');setProgress(100);if(!reduced&&visible)schedule(run,1000);},22000);
     };
+    requestPreview.current=()=>{
+      clearTimers();
+      setPhase('sent');
+      setProgress(value=>Math.max(value,56));
+      schedule(()=>{setPhase('claimed');setProgress(value=>Math.max(value,69));},2800);
+      schedule(()=>{setPhase('arrived');setProgress(value=>Math.max(value,82));},5600);
+      schedule(()=>setProgress(100),8800);
+    };
     const observer=!reduced&&'IntersectionObserver'in window?new IntersectionObserver(entries=>{
       if(entries[0]?.isIntersecting){if(!visible){visible=true;run();}}
       else if(visible){visible=false;clearTimers();setPhase('problem');setProgress(0);}
     },{threshold:.3}):null;
     if(observer&&root.current)observer.observe(root.current);else if(!reduced){visible=true;run();}
-    return()=>{disposed=true;visible=false;clearTimers();observer?.disconnect();};
+    return()=>{disposed=true;visible=false;requestPreview.current=null;clearTimers();observer?.disconnect();};
   },[]);
   const label={problem:'Solicitar atendimento',sent:'Chamado enviado · aguardando atendimento',claimed:'Atendente a caminho',arrived:'Atendimento concluído'}[phase];
-  const advancePreview=()=>{if(phase!=='problem')return;setPhase('sent');setProgress(value=>Math.max(value,56));};
+  const advancePreview=()=>{if(phase==='problem')requestPreview.current?.();};
   return <><div className="service-demo" data-service-demo data-service-cycle={cycle} ref={root}><div className="service-steps"><p><strong>1 · O problema</strong><span>Você tenta chamar enquanto o atendente está ocupado.</span></p><p><strong>2 · Pelo celular</strong><span>Peça atendimento sem precisar levantar a mão.</span></p></div><p className="service-demo-kicker">PRÉVIA DO APLICATIVO</p><button className={`call-button service-demo-button ${phase==='sent'?'is-demo-pressed':''}`} type="button" aria-pressed={phase==='sent'||phase==='claimed'} aria-describedby="service-demo-note" onClick={advancePreview}>{label}</button><p className="service-demo-status" id="service-demo-note" aria-live="polite">{phase==='problem'?'Demonstração automática · nenhum chamado real será enviado.':phase==='sent'?'Chamado de exemplo enviado. Nenhum chamado real foi enviado.':phase==='claimed'?'Exemplo: a equipe está a caminho. Nenhum chamado real foi enviado.':'Exemplo concluído. Nenhum chamado real foi enviado.'}</p><div className="service-demo-progress" role="progressbar" aria-label="Progresso da demonstração" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(progress)}><span style={{width:`${progress}%`}}/></div></div><div className="story-service-visual" data-story-reveal data-service-visual data-service-phase={phase}><StoryArt scene={{...scene,id:'request-service'}} layers={scene.layers} activePhase={phase==='problem'?'problem':'hidden'}/><StoryArt scene={{...scene,id:'service-passers',passersActive:phase==='problem'}} layers={[]} passers={scene.passers} activePhase={phase==='problem'?'passers':'hidden'}/><StoryArt scene={{...scene,id:'service-waiting'}} layers={scene.waitingLayers} activePhase={phase==='sent'||phase==='claimed'?'waiting':'hidden'}/><StoryArt scene={{...scene,id:'service-arrival'}} layers={scene.arrivalLayers} activePhase={phase==='arrived'?'arrival':'hidden'}/></div></>;
 }
 
@@ -73,20 +81,7 @@ export default function LandingStory({data,onQr}){
     const node=root.current;
     if(!node)return;
     reduced.current=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||false;
-    let frame=0,gsap=null,trigger=null;
-    const update=()=>{
-      window.cancelAnimationFrame(frame);
-      frame=window.requestAnimationFrame(()=>{
-        const thread=node.querySelector('.story-thread');
-        if(!thread)return;
-        const rect=node.getBoundingClientRect(),travel=Math.max(1,node.scrollHeight-window.innerHeight);
-        const progress=Math.max(0,Math.min(1,(window.scrollY+window.innerHeight-rect.top)/travel));
-        thread.style.setProperty('--story-progress',String(progress));
-      });
-    };
-    window.addEventListener('scroll',update,{passive:true});
-    window.addEventListener('resize',update,{passive:true});
-    update();
+    let gsap=null,trigger=null;
     const load=src=>new Promise((resolve,reject)=>{
       const existing=document.querySelector(`script[data-react-story-gsap="${src}"]`);
       if(existing){if(window.gsap&&window.ScrollTrigger)return resolve();existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return;}
@@ -106,13 +101,12 @@ export default function LandingStory({data,onQr}){
         node.querySelectorAll('.story-parallax:not([data-static-scene])').forEach(element=>gsap.fromTo(element,{y:6},{y:-6,ease:'none',scrollTrigger:{trigger:element.closest('[data-story-section]'),start:'top bottom',end:'bottom top',scrub:.8}}));
       }catch{node.querySelectorAll('[data-story-reveal],[data-story-motion]').forEach(element=>{element.style.opacity='';element.style.visibility='';element.style.transform='';});}
     })();
-    return()=>{window.removeEventListener('scroll',update);window.removeEventListener('resize',update);window.cancelAnimationFrame(frame);if(gsap&&trigger)gsap.getAll().forEach(animation=>{if(animation.scrollTrigger?.trigger&&node.contains(animation.scrollTrigger.trigger)){animation.scrollTrigger.kill();animation.kill();}});};
+    return()=>{if(gsap&&trigger)gsap.getAll().forEach(animation=>{if(animation.scrollTrigger?.trigger&&node.contains(animation.scrollTrigger.trigger)){animation.scrollTrigger.kill();animation.kill();}});};
   },[data.restaurant.slug]);  const qrMode=data.qrMode==='cards'?'cards':'table',products=data.products,selectedCatalogueCategory=data.categories.find(category=>String(category.id)===catalogueCategory),visibleCatalogueProducts=catalogueCategory==='all'?products:products.filter(product=>String(product.category_id)===catalogueCategory),scenes=getLandingScenes({qrMode,hasFestival:products.some(product=>product.kind==='festival'),cast,products,artStyle:LANDING_ART_STYLE});
   const hero={id:'landing-hero',layout:'hero',align:'left',eyebrow:'BEM-VINDO À CASA',title:['Mais sabor.','Menos espera.'],description:'Uma boa mesa, os sabores que você gosta e tempo para aproveitar.',actions:[{id:'catalogue',label:'Conheça o cardápio',primary:true},{id:'qr',label:'Acessar minha comanda'}],layers:[{asset:characterAsset(cast,'customer','welcome',LANDING_ART_STYLE),slot:'customer',enter:'right'}]};
   const closing={id:'story-ending',layout:'closing',align:'center',eyebrow:'A MESA ESTÁ PRONTA',title:'Agora é só aproveitar.',description:'Escolha seus favoritos, saboreie cada momento e conte com a equipe sempre que precisar.',actions:[{id:'catalogue',label:'Ver cardápio da casa',primary:true},{id:'qr',label:'Acessar minha comanda'}]};
   const goCatalogue=()=>document.getElementById('landing-catalogue')?.scrollIntoView({behavior:reduced.current?'auto':'smooth',block:'start'});
   return <main className="landing-experience" data-landing-story data-art-style={LANDING_ART_STYLE} ref={root}>
-    <div className="story-thread" aria-hidden="true"><span/></div>
     <LandingStorySection scene={hero} hero restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>
     {scenes.map(scene=><LandingStorySection key={scene.id} scene={scene} restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>)}
     <LandingStorySection scene={closing} closing restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>
