@@ -22,3 +22,13 @@
 ## Capturas desktop e móvel
 
 Não foram registradas capturas visuais nesta execução. O inventário de Computer Use informou que o host de navegador estava indisponível; a tentativa de inspecionar a janela Chrome aberta foi negada. Assim, não atribuo comparação visual de pixels aos viewports desktop ou móvel. A comparação acima foi feita por inspeção de componentes, dados de cena, CSS e testes DOM. Os breakpoints continuam cobertos por inspeção estática, sem captura de 1440×900 ou 390×844.
+
+## MESA-050 ? Composição das modalidades
+
+**Falha reproduzida no QA-01:** `.story-modes` estava aninhado em `.story-copy`, embora a regra compartilhada com o legado lhe atribua a segunda coluna do grid externo. Por isso À la carte e Festival apareciam abaixo do texto à esquerda e a coluna direita ficava vazia.
+
+Ajuste: cartões são irmãos de `.story-copy`; título e descrição continuam na primeira coluna. A regra desktop herdada do legado posiciona `.story-modes` na coluna direita, e a regra explícita de `client/src/styles/customer/landing.css` mantém esse posicionamento. Até 700 px, a grade da seção vira coluna única e os cartões retornam ao fluxo abaixo do texto em largura integral. Imagens e títulos vêm dos mesmos dados legados.
+
+**Molduras das prévias:** o QA registra moldura de telefone visível no React para pedido e acompanhamento e ausência dela na captura legada. A moldura é mantida: ela faz parte do componente `StoryPhone` e da demonstração interativa, enquanto o legado também monta a prévia em `smartphone-demo.js`; as capturas não provam que a moldura deva ser removida. A decisão é preservar a implementação existente até comparação visual equivalente desses estados.
+
+Validação desta demanda: o teste direcionado React cobre a estrutura externa dos cartões, títulos e URLs das imagens. O CSS herdado e o override específico foram inspecionados para desktop e breakpoint móvel. Capturas 1440×900 e 390×844 não estão disponíveis neste checkout; portanto, validação visual de pixels permanece pendente e não é relatada como aprovada. O teste existente de movimento reduzido continua falhando: recebe `{behavior: 'smooth'}` em vez de `{behavior: 'auto'}`; essa falha foi reproduzida antes da alteração MESA-050 e não é causada pela composição dos cartões.

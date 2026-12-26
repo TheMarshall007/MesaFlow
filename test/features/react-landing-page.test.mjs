@@ -24,7 +24,9 @@ test('landing React preserva a narrativa, os telefones demonstrativos e abre o l
     categories:[{id:1,name:'Temakis',sort_order:1},{id:2,name:'Bebidas',sort_order:2}],
     products:[
       {id:7,category_id:1,name:'Temaki salmão',description:'Salmão fresco',kind:'menu',price_cents:3290,imageUrl:''},
-      {id:8,category_id:2,name:'Chá gelado',description:'Chá da casa',kind:'menu',price_cents:900,imageUrl:''}
+      {id:8,category_id:2,name:'Chá gelado',description:'Chá da casa',kind:'menu',price_cents:900,imageUrl:''},
+      {id:9,category_id:2,name:'Festival',description:'Festival da casa',kind:'festival',price_cents:8990,imageUrl:'/assets/festival.jpg'},
+      {id:10,category_id:1,name:'A la carte',description:'Prato individual',kind:'menu',price_cents:2990,imageUrl:'/assets/a-la-carte.jpg'}
     ],promotions:[]
   };
   globalThis.fetch=async()=>new Response(JSON.stringify(landing),{status:200,headers:{'content-type':'application/json'}});
@@ -33,22 +35,27 @@ test('landing React preserva a narrativa, os telefones demonstrativos e abre o l
     await screen.findAllByRole('heading',{name:'Temaki salmão'});
     assert.ok(screen.getByRole('heading',{name:'Sinta-se em casa.'}));
     assert.ok(screen.getByRole('heading',{name:'Feito na cozinha da casa.'}));
+    const modes=document.querySelector('#service-modes'),modeCards=modes.querySelectorAll('.story-mode');
+    assert.equal(modes.querySelector('.story-modes').parentElement,modes.querySelector('.story-section-inner'),'cartões de modalidade devem ocupar a coluna direita do grid, fora da coluna de texto');
+    assert.deepEqual([...modeCards].map(card=>card.querySelector('.story-mode-label').textContent),['À la carte','Festival']);
+    assert.equal(modeCards[0].querySelector('.story-mode-photo').getAttribute('src'),'/assets/a-la-carte.jpg','prévia à la carte deve preservar sua imagem');
+    assert.equal(modeCards[1].querySelector('.story-mode-photo').getAttribute('src'),'/assets/festival.jpg','prévia festival deve preservar sua imagem');
     assert.equal(document.querySelectorAll('.demo-phone').length,3);
     assert.ok(screen.getByRole('button',{name:'Solicitar atendimento'}));
     const serviceSection=document.querySelector('#request-service'),serviceVisual=serviceSection.querySelector('.story-service-visual');
     assert.equal(serviceVisual.parentElement,serviceSection.querySelector('.story-section-inner'),'arte do atendimento deve ocupar a coluna visual fora do texto');
     assert.ok(serviceVisual.hasAttribute('data-story-reveal'),'arte do atendimento deve revelar como na landing legada');
     const fullMenu=document.querySelector('.landing-full-menu'),catalogue=within(fullMenu);
-    assert.equal(fullMenu.querySelectorAll('.demo-product-card').length,2,'Destaques deve mostrar todos os produtos');
+    assert.equal(fullMenu.querySelectorAll('.demo-product-card').length,4,'Destaques deve mostrar todos os produtos');
     fireEvent.click(catalogue.getByRole('button',{name:'Detalhes de Temaki salmão'}));
     assert.ok(catalogue.getByRole('region',{name:'Detalhes do produto'}));
     assert.match(catalogue.getByText(/Para pedir este item/).textContent,/QR Code/);
     fireEvent.click(catalogue.getByRole('button',{name:/Voltar ao cardápio/}));
     fireEvent.click(catalogue.getByRole('button',{name:'Bebidas'}));
-    assert.equal(fullMenu.querySelectorAll('.demo-product-card').length,1,'categoria deve filtrar os produtos');
+    assert.equal(fullMenu.querySelectorAll('.demo-product-card').length,2,'categoria deve filtrar os produtos');
     assert.ok(catalogue.getByRole('heading',{name:'Bebidas'}));
     fireEvent.click(catalogue.getByRole('button',{name:'Destaques'}));
-    assert.equal(fullMenu.querySelectorAll('.demo-product-card').length,2);
+    assert.equal(fullMenu.querySelectorAll('.demo-product-card').length,4);
     fireEvent.click(screen.getAllByRole('button',{name:'Bebidas'})[0]);
     assert.ok(screen.getAllByRole('heading',{name:'Chá gelado'}).length);
     const serviceButton=document.querySelector('.service-demo-button'),progress=document.querySelector('.service-demo-progress');
