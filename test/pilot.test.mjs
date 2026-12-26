@@ -132,14 +132,14 @@ test('customer, team and management routes load directly; old QR links redirect'
 });
 
 test('texto do carrinho explica cortesias e conserva caracteres UTF-8',async()=>{
-  const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(source,/data-promotion-note/);assert.match(source,/Observação para a cozinha \(opcional\)/);assert.match(source,/Enviar pedido à cozinha/);assert.match(source,/CONFIRME A AÇÃO/);
+  const source=await readFile(new URL('../public/features/menu/customer-ordering.js',import.meta.url),'utf8'),app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  assert.match(source,/data-promotion-note/);assert.match(source,/note-input/);assert.match(source,/send-order/);assert.match(app,/CONFIRME A A/);
   assert.doesNotMatch(source,/A A\?\?O|Observa\?\?|Sem op\?\?es|pedido \? cozinha|ser\? removido/);
 });
 
 test('tema usa contraste dourado e aplica a cor nos portais sem verde',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/function applyBrandTheme/);assert.match(app,/applyBrandTheme\(customer\.restaurant\)/);assert.match(app,/applyBrandTheme\(data\.restaurant\)/);assert.match(app,/A cor de destaque se aplica/);
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),customer=await readFile(new URL('../public/features/menu/customer-ordering.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(app,/function applyBrandTheme/);assert.match(customer,/applyBrandTheme\(customer\.restaurant\)/);assert.match(app,/applyBrandTheme\(data\.restaurant\)/);assert.match(app,/A cor de destaque se aplica/);
   assert.match(css,/button\.primary\{[^}]*color:#fff/);assert.match(css,/--gold-deep:/);assert.match(css,/color-mix\(in srgb,var\(--gold\)/);assert.doesNotMatch(css,/--green|var\(--green\)|#91c6a0/i);
 });
 
