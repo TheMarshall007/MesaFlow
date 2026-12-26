@@ -12,3 +12,9 @@
   .settings-page #settings-table-overrides>.row-actions{align-items:stretch}
   .settings-page #settings-table-overrides>.row-actions>.field,.settings-page #settings-table-overrides>.row-actions>.button{flex-basis:100%;width:100%}
 }
+
+.table-operations .panel-head>div{min-width:0;overflow-wrap:anywhere}
+.table-operations .panel-head{flex-wrap:wrap}
+.settings-page .settings-toggle{display:flex;align-items:center;gap:9px;min-width:0;color:var(--text);font-size:13px;cursor:pointer}
+.settings-page .settings-toggle input[type=checkbox]{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--gold)}
+.settings-page .settings-toggle:focus-within{outline:2px solid var(--gold);outline-offset:3px}

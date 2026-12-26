@@ -7,7 +7,7 @@ import '../../styles/table-operations.css';
 
 const qrFields=[['show_menu','Exibir cardápio'],['show_prices','Exibir preços'],['show_items','Exibir itens'],['show_total','Exibir total'],['allow_orders','Aceitar pedidos'],['allow_calls','Permitir chamados']];
 
-function Toggle({label,name,checked,onChange}){return <label className="field"><input type="checkbox" name={name} checked={Boolean(checked)} onChange={event=>onChange(event.target.checked)}/> {label}</label>;}
+function Toggle({label,name,checked,onChange}){return <label className="settings-toggle"><input type="checkbox" name={name} checked={Boolean(checked)} onChange={event=>onChange(event.target.checked)}/> {label}</label>;}
 
 export default function RestaurantSettingsPage({slug,data,onRefresh}){
   const [notice,setNotice]=useState(''),[saving,setSaving]=useState(false);

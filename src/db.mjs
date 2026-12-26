@@ -342,7 +342,7 @@ const permissionKeys=Object.keys(staffPermissionCatalog),legacyDefaults={
   server:['viewOpenTabs','openTabs','transferTabs','viewCalls','manageCalls','viewOrders','placeOrders','cancelOrders','markOrdersServed','viewArrivals','manageArrivals'],
   kitchen:['viewOrders','advanceOrders','kitchenQueue']
 };
-const defaultRoleNames={manager:'Gerente',server:'GarÃ§om',kitchen:'Cozinha',cashier:'Caixa'};
+const defaultRoleNames={manager:'Gerente',server:'Garçom',kitchen:'Cozinha',cashier:'Caixa'};
 for(const restaurant of db.prepare('SELECT id FROM restaurants').all()) {
   for(const legacyRole of Object.keys(defaultRoleNames)) {
     db.prepare('INSERT OR IGNORE INTO staff_roles(restaurant_id,role_key,name,legacy_role,protected) VALUES (?,?,?,?,?)')

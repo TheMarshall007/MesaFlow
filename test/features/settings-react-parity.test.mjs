@@ -5,7 +5,7 @@ import {JSDOM} from 'jsdom';
 import {createServer} from 'vite';
 
 const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'http://localhost'});
-globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.FormData=dom.window.FormData;
+globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.FormData=dom.window.FormData;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const {render,fireEvent,screen,waitFor,cleanup,within}=await import('@testing-library/react');
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 let SettingsPage;

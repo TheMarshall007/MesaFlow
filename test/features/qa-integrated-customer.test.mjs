@@ -49,7 +49,7 @@ test('jornada integrada do cliente: QR, estimativa, envio, SSE e recarga sem dup
     const streams=[];
     globalThis.EventSource=class{
       constructor(url){this.listeners={};this.closed=false;streams.push(this);this.controller=new AbortController();this.ready=new Promise(resolve=>{this.markReady=resolve;});
-        nativeFetch(new URL(url,origin),{signal:this.controller.signal}).then(async response=>{const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';while(!this.closed){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let split;while((split=buffer.indexOf('\n\n'))>=0){const event=buffer.slice(0,split);buffer=buffer.slice(split+2);const name=event.match(/^event: (.+)$/m)?.[1];if(name==='ready')this.markReady();if(name)this.listeners[name]?.({});}}}).catch(()=>{});
+        nativeFetch(new URL(url,origin),{signal:this.controller.signal}).then(async response=>{const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';while(!this.closed){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let split;while((split=buffer.indexOf('\n\n'))>=0){const event=buffer.slice(0,split);buffer=buffer.slice(split+2);const name=event.match(/^event: (.+)$/m)?.[1];if(name==='ready')this.markReady();if(name&&this.listeners[name])await act(async()=>{await this.listeners[name]({});});}}}).catch(()=>{});
       }
       addEventListener(name,listener){this.listeners[name]=listener;}
       close(){this.closed=true;this.controller.abort();}
