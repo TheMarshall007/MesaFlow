@@ -8,6 +8,7 @@ import TabTransferDialog from '../../components/tabs/TabTransferDialog.jsx';
 import CombinedChargeDialog from '../../components/tabs/CombinedChargeDialog.jsx';
 import StaffOrderComposerDialog from '../../components/service/StaffOrderComposerDialog.jsx';
 import {money} from '../../../../public/shared/formatting.js';
+import '../../styles/table-operations.css';
 
 function OpenTab({tab,slug,permissions,onOrder,onTransfer,onCloseTab,onCombine,onDetails}){
   return <article className="panel tab-card"><header className="tab-card-heading"><div><p className="eyebrow">COMANDA</p><code>{tab.code}</code></div><StatusBadge status={tab.status}/></header><p>{tab.label||`Mesa ${tab.table_number}`} · {tab.festival_guests||0} participantes do festival</p><p className="row-sub">Aberta {new Date(`${tab.opened_at.replace(' ','T')}Z`).toLocaleString('pt-BR')}</p><div className="tab-actions"><button className="button small ghost" onClick={()=>onDetails(tab)}>Ver comanda</button>{permissions.placeOrders&&<button className="button small" onClick={()=>onOrder(tab)}>Lançar pedido</button>}{permissions.transferTabs&&<button className="button small ghost" onClick={()=>onTransfer(tab)}>Transferir</button>}{permissions.combinedCharge&&<button className="button small ghost" onClick={()=>onCombine(tab)}>Cobrar junto</button>}{permissions.finalizeTabs&&<button className="button small danger" onClick={()=>onCloseTab(tab)}>Finalizar comanda</button>}</div></article>;

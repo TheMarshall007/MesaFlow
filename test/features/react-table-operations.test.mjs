@@ -16,11 +16,15 @@ const tab={id:1,table_id:1,table_number:1,code:'KOI-001',label:'Janela',status:'
 function fixture(overrides={}){return {restaurant:{name:'Koi Sushi'},currentUser:{permissions:{viewOpenTabs:true,viewClosedTabs:true,openTabs:true,manageTables:true,manageSettings:true,finalizeTabs:true}},tables:[{id:1,number:1,area:'Sal?o',table_token:'fixed-1'}],tabs:[tab],orders:[],cards:[],qrSettings:{qr_mode:'table'},...overrides};}
 
 test('mesas React mostra QR, estados vazios, acesso de configuração e histórico filtrável com consulta da comanda',async()=>{
-  const onSettings=()=>{};let data=fixture();const view=render(React.createElement(TableOperationsPage,{slug:'koi-sushi',data,onRefresh:async()=>{},onSettings}));
+  let settingsOpens=0;const onSettings=()=>{settingsOpens+=1;};let data=fixture();const view=render(React.createElement(TableOperationsPage,{slug:'koi-sushi',data,onRefresh:async()=>{},onSettings}));
   try{
     assert.ok(screen.getByAltText('QR fixo da Mesa 1'));
     assert.ok(screen.getByText('Nenhuma comanda aberta.'));
-    assert.ok(screen.getByRole('button',{name:'Configurar QR da mesa 1'}));
+    const qrButton=screen.getByRole('button',{name:'Configurar QR da mesa 1'});
+    qrButton.focus();
+    assert.equal(document.activeElement,qrButton);
+    fireEvent.click(qrButton);
+    assert.equal(settingsOpens,1);
     assert.ok(screen.getByRole('button',{name:'Configurações de QR'}));
     const filter=screen.getByPlaceholderText('Ex.: mesa 4');
     fireEvent.change(filter,{target:{value:'n?o existe'}});

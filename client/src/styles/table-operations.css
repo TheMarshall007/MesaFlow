@@ -1,0 +1,14 @@
+.table-operations .table-card-heading{align-items:center;min-width:0}
+.table-operations .table-card-heading>div{min-width:0}
+.table-operations .gear-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:38px;min-height:38px;height:auto;padding:8px 10px;font-size:12px;line-height:1.25;white-space:nowrap}
+.table-operations .gear-button:focus-visible,.settings-page select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.settings-page #settings-table-overrides>.row-actions{align-items:flex-end;justify-content:flex-start;flex-wrap:wrap;gap:10px}
+.settings-page #settings-table-overrides>.row-actions>.field{flex:1 1 240px;min-width:0}
+.settings-page #settings-table-overrides>.row-actions>.button{min-height:40px}
+@media(max-width:650px){
+  .table-operations .table-list{grid-template-columns:minmax(0,1fr)}
+  .table-operations .table-card-heading{align-items:flex-start;gap:10px}
+  .table-operations .gear-button{max-width:100%;white-space:normal;text-align:center}
+  .settings-page #settings-table-overrides>.row-actions{align-items:stretch}
+  .settings-page #settings-table-overrides>.row-actions>.field,.settings-page #settings-table-overrides>.row-actions>.button{flex-basis:100%;width:100%}
+}
