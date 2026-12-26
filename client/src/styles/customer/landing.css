@@ -26,3 +26,14 @@
 /* Keep mode cards as a sibling grid item so desktop places them beside the copy. */
 .story-section--modes .story-section-inner>.story-modes{grid-column:2;grid-row:1;align-self:center;min-width:0}
 @media(max-width:700px){.story-section--modes .story-section-inner>.story-modes{grid-column:1;grid-row:auto;width:100%;min-width:0}}
+
+/* Keep the full service scene inside the available space. */
+.landing-experience .story-service-visual{width:100%;margin-left:0;overflow:visible;height:clamp(360px,34vw,510px)}
+.landing-experience .story-service-visual>.story-art{overflow:visible}
+.landing-experience .story-service-visual .story-art--request-service .story-slot--waiter,
+.landing-experience .story-service-visual .story-art--service-arrival .story-slot--waiter{left:0;width:58%;height:88%}
+.landing-experience .story-service-visual .story-art--request-service .story-slot--customer,
+.landing-experience .story-service-visual .story-art--service-waiting .story-slot--customer,
+.landing-experience .story-service-visual .story-art--service-arrival .story-slot--customer{left:13%;width:86%;height:70%}
+.landing-experience .service-demo-button{cursor:default;display:grid;place-items:center;text-align:center;pointer-events:none;box-sizing:border-box}
+@media(max-width:700px){.landing-experience .story-service-visual{height:auto;aspect-ratio:1.16}}
