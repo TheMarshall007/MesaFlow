@@ -1,3 +1,4 @@
+import {useModalActions} from '../../components/ui/ModalProvider.jsx';
 import {useEffect,useState} from 'react';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
@@ -9,11 +10,12 @@ function timestamp(value){if(!value)return NaN;return Date.parse(/[zZ]|[+-]\d\d:
 function elapsed(value,now){const start=timestamp(value);if(!Number.isFinite(start))return '—';const seconds=Math.max(0,Math.floor((now-start)/1000)),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60),rest=seconds%60;return hours?`${hours}:${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`:`${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`;}
 
 export default function StaffOrdersPage({slug,data,onRefresh}){
+  const {confirm:confirmModal}=useModalActions();
   const [now,setNow]=useState(Date.now()),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
   const permissions=data.currentUser.permissions||{};
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[]);
   async function changeStatus(order,status){
-    if(status==='cancelled'&&!window.confirm(`Cancelar o pedido #${order.id}?`))return;
+    if(status==='cancelled'&&!(await confirmModal(`Cancelar o pedido #${order.id}?`)))return;
     setBusy(true);setNotice('');try{await requestJson(staffApiPath(slug,`/orders/${order.id}`),{method:'PATCH',body:JSON.stringify({status})});await onRefresh();}catch(error){setNotice(error.message);}finally{setBusy(false);}
   }
   const orders=[...data.orders].sort((a,b)=>timestamp(a.created_at)-timestamp(b.created_at));

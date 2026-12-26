@@ -1,4 +1,4 @@
-import ModalOverlay from '../ui/ModalOverlay.jsx';
+import ModalOverlay, {ModalCard} from '../ui/ModalOverlay.jsx';
 import {useMemo,useState} from 'react';
 import {requestJson} from '../../services/api.js';
 
@@ -32,7 +32,7 @@ export default function PromotionEditorDialog({slug,promotion,products,onClose,o
       const path=`/api/restaurants/${encodeURIComponent(slug)}/staff/promotions${promotion?`/${promotion.id}`:''}`;
       const result=await requestJson(path,{method:promotion?'PATCH':'POST',body:JSON.stringify(payload)});await onSaved(result);onClose();
     }catch(saveError){setError(saveError.message);setSaving(false);}}
-  return <ModalOverlay onDismiss={()=>{if(!saving)onClose();}}><form className="dialog-card promotion-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="promotion-editor-title" onSubmit={submit}>
+  return <ModalOverlay onDismiss={()=>{if(!saving)onClose();}}><ModalCard as="form" className="dialog-card promotion-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="promotion-editor-title" onSubmit={submit}>
     <button type="button" className="dialog-close" aria-label="Fechar" disabled={saving} onClick={onClose}>×</button><p className="eyebrow">OFERTAS DA CASA</p><h2 id="promotion-editor-title">{promotion?'Editar promoção':'Criar promoção'}</h2>
     <label className="field">Nome<input required maxLength="100" value={name} onChange={event=>setName(event.target.value)}/></label>
     <label className="field">Tipo<select value={kind} onChange={event=>{setKind(event.target.value);setSelected(new Set());setPrices({});}}><option value="discount">Preço especial</option><option value="festival_benefit">Benefício de festival</option></select></label>
@@ -46,5 +46,5 @@ export default function PromotionEditorDialog({slug,promotion,products,onClose,o
     <div className="grid"><label className="field">A partir de<input required type="time" value={startTime} onChange={event=>setStartTime(event.target.value)}/></label><label className="field">Até<input required type="time" value={endTime} onChange={event=>setEndTime(event.target.value)}/></label><label className="field">Data inicial<input required type="date" value={startsOn} onChange={event=>setStartsOn(event.target.value)}/></label><label className="field">Data final (opcional)<input type="date" min={startsOn} value={endsOn} onChange={event=>setEndsOn(event.target.value)}/></label></div>
     <label className="field"><input type="checkbox" checked={active} onChange={event=>setActive(event.target.checked)}/> Promoção ativa</label>
     {error&&<p className="error-message" role="alert">{error}</p>}<div className="row-actions"><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving||selected.size===0}>{saving?'Salvando…':promotion?'Salvar promoção':'Criar promoção'}</button></div>
-  </form></ModalOverlay>;
+  </ModalCard></ModalOverlay>;
 }

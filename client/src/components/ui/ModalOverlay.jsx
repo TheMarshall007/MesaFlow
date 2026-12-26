@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react';
+import {createElement,useEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import './modal.css';
 
@@ -35,4 +35,8 @@ export default function ModalOverlay({children,onDismiss}){
     };
   },[]);
   return createPortal(<div ref={overlay} className="shared-modal-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)dismiss.current?.();}}>{children}</div>,document.body);
+}
+
+export function ModalCard({as:Element='section',children,...props}){
+  return createElement(Element,{role:'dialog','aria-modal':true,...props},children);
 }

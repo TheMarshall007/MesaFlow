@@ -1,3 +1,4 @@
+import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
 import {requestJson} from '../../services/api.js';
@@ -22,7 +23,7 @@ function formatPromotionItem(item){
 export default function CustomerOrderingPage({route}){
   const [customer,setCustomer]=useState(null),[cart,setCart]=useState(()=>new Map()),[estimate,setEstimate]=useState(null);
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[orderError,setOrderError]=useState(''),[sending,setSending]=useState(false),[calling,setCalling]=useState(false),[reviewOpen,setReviewOpen]=useState(false),[estimateRetry,setEstimateRetry]=useState(0);
-  const dialog=useRef(null),estimateVersion=useRef(0),hasLoaded=useRef(false);
+  const estimateVersion=useRef(0),hasLoaded=useRef(false);
   const items=useMemo(()=>[...cart.values()],[cart]);
   const cartCount=items.reduce((sum,item)=>sum+item.quantity,0);
   const loadCustomer=useCallback(async()=>{
@@ -41,13 +42,6 @@ export default function CustomerOrderingPage({route}){
   useEffect(()=>{
     applyBrandTheme(customer?.restaurant?.primaryColor);
   },[customer?.restaurant?.primaryColor]);
-
-  useEffect(()=>{
-    const node=dialog.current;
-    if(!node)return;
-    if(reviewOpen&&!node.open)node.showModal();
-    if(!reviewOpen&&node.open)node.close();
-  },[reviewOpen]);
 
   useEffect(()=>{
     if(!customer||!items.length){setEstimate(null);return;}
@@ -126,14 +120,14 @@ export default function CustomerOrderingPage({route}){
       <p className="footer-note">Seus pedidos ficam vinculados somente à comanda {tab.code}.</p>
     </main>
     {items.length>0&&customer.qr?.allow_orders&&<div className="cart-bar"><div><strong>{cartCount} {cartCount===1?'item':'itens'} no pedido</strong><span>{estimate?.error?'Não foi possível calcular':!estimate?'Calculando…':`Total estimado ${money(estimate.totalCents)}`}</span></div><button className="button primary" onClick={()=>setReviewOpen(true)}>Revisar e enviar</button></div>}
-    <dialog className="dialog customer-order-dialog" ref={dialog} onCancel={()=>setReviewOpen(false)} onClose={()=>setReviewOpen(false)}>
-      <form method="dialog" className="dialog-card" onSubmit={sendOrder}><button type="button" className="dialog-close" onClick={()=>setReviewOpen(false)} aria-label="Fechar revisão">×</button><p className="eyebrow">COMANDA {tab.code}</p><h2>Revise seu pedido</h2>
+    {reviewOpen&&<ModalOverlay onDismiss={()=>setReviewOpen(false)}>
+      <ModalCard as="form" className="dialog-card customer-order-dialog" aria-labelledby="customer-order-title" onSubmit={sendOrder}><button type="button" className="dialog-close" onClick={()=>setReviewOpen(false)} aria-label="Fechar revisão">×</button><p className="eyebrow">COMANDA {tab.code}</p><h2 id="customer-order-title">Revise seu pedido</h2>
         <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <div className="cart-item" key={item.key}><div><strong>{item.product.name}</strong><small>{item.options.map(option=>`${option.group}: ${option.value}`).join(' · ')||'Sem opções'}</small>{line?.freeQuantity>0&&<small className="promotion-reason">{line.freeQuantity} {line.freeQuantity===1?'unidade como cortesia':'unidades como cortesia'} · {line.promotionName||'Promoção da casa'}</small>}<div className="qty"><button type="button" aria-label="Diminuir quantidade" onClick={()=>updateCart(item.key,{quantity:item.quantity-1})}>−</button><span>{item.quantity}</span><button type="button" aria-label="Aumentar quantidade" onClick={()=>updateCart(item.key,{quantity:item.quantity+1})}>+</button><button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></div><input className="note-input" value={item.note} onChange={event=>updateCart(item.key,{note:event.target.value})} placeholder="Observação para a cozinha (opcional)"/></div><strong>{line?money(line.lineTotalCents):'Calculando…'}</strong></div>;})}</div>
         <div className="cart-total"><span>Total estimado</span><span>{estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Não foi possível calcular':'Calculando…'}</span></div>
         {estimate?.error&&<><p className="hint cart-error" role="alert">{estimate.error} Tente novamente.</p><button type="button" className="button ghost full" onClick={()=>setEstimateRetry(value=>value+1)}>Tentar calcular novamente</button></>}
         {orderError&&<p className="hint cart-error" role="alert">{orderError}</p>}
         <button type="submit" className="button primary full" disabled={sending||!items.length||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button><p className="hint">O pedido vai diretamente para o preparo.</p>
-      </form>
-    </dialog>
+      </ModalCard>
+    </ModalOverlay>}
   </>;
 }
