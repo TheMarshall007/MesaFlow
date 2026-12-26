@@ -155,10 +155,10 @@ test('staff state and actions follow role permissions',async()=>{
 });
 
 test('MESA-026 equipe configura permissões por modal e oferece busca de funcionários',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/data-staff-configure/);assert.match(app,/data-team-search-input/);assert.match(app,/data-team-empty/);assert.match(app,/function normalizeTeamSearch/);assert.match(app,/function showStaffPermissionsEditor/);assert.match(app,/data-staff-permission-form/);assert.match(app,/data-staff-permission-close/);assert.match(app,/member\.id===data\.currentUser\.id/);assert.match(app,/data-team-search="\$\{esc\(search\)\}"/);
-  assert.doesNotMatch(app,/class="staff-permission-editor"/);assert.match(css,/\.staff-member\[hidden\]\{display:none\}/);assert.match(css,/\.staff-permissions-dialog/);
-  assert.match(app,/data-staff-add/);assert.match(app,/function showStaffCreateDialog/);assert.match(app,/data-staff-create-form/);assert.doesNotMatch(app,/id="team-form"/);assert.match(css,/\.staff-permission-dialog,\.staff-create-dialog\{max-width:720px\}/);assert.match(css,/\.staff-permissions-dialog \.permission-grid\{grid-template-columns:repeat\(2/);assert.match(css,/\.staff-create-dialog/);
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),team=await readFile(new URL('../public/features/team/view.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),teamCss=await readFile(new URL('../public/features/team/team.css',import.meta.url),'utf8');
+  assert.match(app,/data-staff-configure/);assert.match(app,/data-team-search-input/);assert.match(app,/data-team-empty/);assert.match(team,/function normalizeTeamSearch/);assert.match(app,/function showStaffPermissionsEditor/);assert.match(app,/data-staff-permission-form/);assert.match(app,/data-staff-permission-close/);assert.match(app,/member\.id===data\.currentUser\.id/);assert.match(team,/data-team-search="\$\{esc\(search\)\}"/);
+  assert.doesNotMatch(app,/class="staff-permission-editor"/);assert.match(teamCss,/\.staff-member\[hidden\]\{display:none\}/);assert.match(teamCss,/\.staff-permissions-dialog/);
+  assert.match(app,/data-staff-add/);assert.match(app,/function showStaffCreateDialog/);assert.match(app,/data-staff-create-form/);assert.doesNotMatch(app,/id="team-form"/);assert.match(teamCss,/\.staff-permission-dialog,\.staff-create-dialog\{max-width:720px\}/);assert.match(teamCss,/\.staff-permissions-dialog \.permission-grid\{grid-template-columns:repeat\(2/);assert.match(teamCss,/\.staff-create-dialog/);
 });
 
 test('MESA-027 criação e edição de promoção usam modal com campos condicionais e dias claros',async()=>{
@@ -369,6 +369,17 @@ test('cozinha atualiza estados e lancamento por atendente usa categorias e busca
   try{for(const status of ['preparing','ready']){timerDb.prepare('UPDATE orders SET updated_at=? WHERE id=?').run('2000-01-01 00:00:00',placed.data.orderId);const update=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status}});assert.equal(update.response.status,200);const currentOrder=timerDb.prepare('SELECT status,updated_at FROM orders WHERE id=?').get(placed.data.orderId);assert.equal(currentOrder?.status,status);assert.notEqual(currentOrder?.updated_at,'2000-01-01 00:00:00');}timerDb.prepare('UPDATE orders SET updated_at=? WHERE id=?').run('2000-01-01 00:00:00',placed.data.orderId);const delivered=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:managerCookie,body:{status:'served'}});assert.equal(delivered.response.status,200);const currentOrder=timerDb.prepare('SELECT status,updated_at FROM orders WHERE id=?').get(placed.data.orderId);assert.equal(currentOrder?.status,'served');assert.notEqual(currentOrder?.updated_at,'2000-01-01 00:00:00');}finally{timerDb.close();}
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),kitchen=await readFile(new URL('../public/features/kitchen/index.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),kitchenCss=await readFile(new URL('../public/features/kitchen/kitchen.css',import.meta.url),'utf8');
   assert.match(kitchen,/function renderKitchen\(d\)[\s\S]*?bindStaff\(d\)/);assert.match(kitchen,/data-kitchen-state-start/);assert.match(app,/response\.headers\.get\('date'\)/);assert.match(kitchen,/startKitchenElapsedTimer\(\)/);assert.match(app,/createKitchenFeature/);assert.match(app,/data-order-search/);assert.match(app,/data-categories-toggle="open"/);assert.match(app,/data-categories-toggle="close"/);assert.match(app,/data-order-category/);assert.match(kitchenCss,/\.kitchen-order-elapsed/);assert.match(css,/\.staff-order-category/);assert.match(css,/\.call-button\.is-active\{box-shadow:/);
+});
+
+test('recomendacao de agrupamento da cozinha passa pela fila da gerencia',async()=>{
+  const state=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data,product=state.products.find(item=>item.kind==='menu');
+  assert.equal((await request(`/api/restaurants/koi-sushi/staff/kitchen-grouping/products/${product.id}`,{method:'PATCH',cookie:managerCookie,body:{enabled:false}})).response.status,200);
+  const proposed=await request('/api/restaurants/koi-sushi/staff/kitchen-grouping/recommendations',{method:'POST',cookie:kitchenCookie,body:{productId:product.id,enabled:true,reason:'A base permite preparar varias unidades juntas.'}});
+  assert.equal(proposed.response.status,201);
+  const pending=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data.kitchenGrouping.recommendations.find(item=>item.id===proposed.data.id);
+  assert.equal(pending.requestedEnabled,true);assert.equal(pending.reason,'A base permite preparar varias unidades juntas.');
+  assert.equal((await request(`/api/restaurants/koi-sushi/staff/kitchen-grouping/recommendations/${proposed.data.id}`,{method:'PATCH',cookie:managerCookie,body:{decision:'approved'}})).response.status,200);
+  assert.ok((await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data.kitchenGrouping.eligibleProductIds.includes(product.id));
 });
 
 test('MESA-042 separa confirmar entrega de avancar preparo e protege API/fechamento',async()=>{
