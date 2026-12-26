@@ -1,4 +1,6 @@
 .restaurant-landing{max-width:1440px;margin:0 auto;padding:0 28px;color:var(--text)}
+@keyframes service-passer-right-to-left{0%{transform:translateX(80%);opacity:0}18%,72%{opacity:1}100%{transform:translateX(-188%);opacity:0}}
+@keyframes service-passer-left-to-right{0%{transform:translateX(-80%);opacity:0}18%,72%{opacity:1}100%{transform:translateX(180%);opacity:0}}
 .landing-nav{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}
 .landing-brand{display:flex;align-items:center;gap:11px;color:var(--text);font-size:15px;font-weight:650;text-decoration:none}
 .landing-brand img,.landing-brand-mark{width:36px;height:36px;object-fit:cover;border-radius:11px;border:1px solid color-mix(in srgb,var(--gold) 38%,transparent)}

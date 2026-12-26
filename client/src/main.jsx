@@ -4,6 +4,7 @@ import App from './App.jsx';
 import '../../public/styles.css';
 import '../../public/features/kitchen/kitchen.css';
 import '../../public/features/team/team.css';
+import '../../public/landing/landing.css';
 import './styles/app.css';
 import './styles/customer/customer.css';
 import './styles/customer/landing.css';

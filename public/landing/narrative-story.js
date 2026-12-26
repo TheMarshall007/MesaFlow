@@ -6,7 +6,7 @@ import {renderNarrativeSection} from './narrative-section.js';
 
 const layer=(asset,slot,enter)=>asset?{asset,slot,enter}:null;
 const layers=(...items)=>items.filter(Boolean);
-function scenes({qrMode,hasFestival,cast,products,artStyle}){
+export function getLandingScenes({qrMode,hasFestival,cast,products,artStyle}){
   const aLaCartePhoto=products.find(product=>product.kind!=='festival'&&product.imageUrl);
   const festivalPhoto=products.find(product=>product.kind==='festival'&&product.imageUrl)||aLaCartePhoto;
   const qr=layer(characterAsset(cast,'customer','qrScan',artStyle),'customer','right');
@@ -28,7 +28,7 @@ export function renderLandingStory({qrMode='table',hasFestival=false,products=[]
   artStyle=resolveLandingArtStyle(artStyle);
   const hero={id:'landing-hero',layout:'hero',align:'left',eyebrow:'BEM-VINDO À CASA',title:['Mais sabor.','Menos espera.'],description:'Uma boa mesa, os sabores que você gosta e tempo para aproveitar.',actions:[{id:'catalogue',label:'Conheça o cardápio',primary:true},{id:'qr',label:'Acessar minha comanda'}],layers:layers(layer(characterAsset(cast,'customer','welcome',artStyle),'customer','right'))};
   const closing={id:'story-ending',layout:'closing',align:'center',eyebrow:'A MESA ESTÁ PRONTA',title:'Agora é só aproveitar.',description:'Escolha seus favoritos, saboreie cada momento e conte com a equipe sempre que precisar.',actions:[{id:'catalogue',label:'Ver cardápio da casa',primary:true},{id:'qr',label:'Acessar minha comanda'}]};
-  return `<main class="landing-experience" data-landing-story data-art-style="${artStyle}">${renderNarrativeSection(hero,{hero:true})}${scenes({qrMode,hasFestival,cast,products,artStyle}).map(scene=>renderNarrativeSection(scene)).join('')}${renderNarrativeSection(closing,{closing:true})}<section class="landing-catalogue" id="landing-catalogue"><header class="catalogue-intro" data-story-reveal><p class="eyebrow">UM PRIMEIRO OLHAR</p><h2>Os sabores da casa.</h2><p>Conheça pratos, categorias e valores antes de acessar sua comanda.</p></header><div class="landing-full-menu" data-full-menu></div><p class="catalogue-qr-hint">Para pedir, acesse sua comanda pelo QR Code da mesa ou pelo cartão da equipe.</p></section></main>`;
+  return `<main class="landing-experience" data-landing-story data-art-style="${artStyle}">${renderNarrativeSection(hero,{hero:true})}${getLandingScenes({qrMode,hasFestival,cast,products,artStyle}).map(scene=>renderNarrativeSection(scene)).join('')}${renderNarrativeSection(closing,{closing:true})}<section class="landing-catalogue" id="landing-catalogue"><header class="catalogue-intro" data-story-reveal><p class="eyebrow">UM PRIMEIRO OLHAR</p><h2>Os sabores da casa.</h2><p>Conheça pratos, categorias e valores antes de acessar sua comanda.</p></header><div class="landing-full-menu" data-full-menu></div><p class="catalogue-qr-hint">Para pedir, acesse sua comanda pelo QR Code da mesa ou pelo cartão da equipe.</p></section></main>`;
 }
 
 async function loadGsap(){
