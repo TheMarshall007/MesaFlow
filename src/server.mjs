@@ -573,7 +573,7 @@ const server=createServer(async(req,res)=>{
     }
     if(req.method==='GET') {
       const appRoute=/^\/r\/[^/]+(?:\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|cartao\/[^/]+|equipe|gestao))?\/?$/.test(path);
-      const requested=decodeURIComponent(path==='/'||appRoute?'/react/index.html':path),file=resolve(root,'.'+requested);
+      const requested=decodeURIComponent(path==='/'||path==='/react/'||appRoute?'/react/index.html':path),file=resolve(root,'.'+requested);
       if(!file.startsWith(root+sep)&&file!==root) return fail(res,403,'Acesso negado');
       try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache','referrer-policy':'no-referrer'});return res.end(data); }
       catch { return fail(res,404,'Arquivo não encontrado'); }
