@@ -1,7 +1,8 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
-import {requestJson} from '../../shared/api.js';
-import ProductCard from './ProductCard.jsx';
+import {requestJson} from '../../services/api.js';
+import {applyBrandTheme} from '../../services/brand/applyBrandTheme.js';
+import ProductCard from '../../components/customer/ProductCard.jsx';
 
 const tabPath=(slug,token,suffix='')=>`/api/public/${encodeURIComponent(slug)}/tab/${encodeURIComponent(token)}${suffix}`;
 const orderStatusLabels={new:'Novo',preparing:'Preparando',ready:'Pronto',served:'Entregue',cancelled:'Cancelado'};
@@ -38,12 +39,7 @@ export default function CustomerOrderingPage({route}){
   },[loadCustomer,route.slug,route.token]);
 
   useEffect(()=>{
-    const color=customer?.restaurant?.primaryColor;
-    if(!color||!/^#[\da-f]{6}$/i.test(color))return;
-    const rgb=color.slice(1).match(/../g).map(value=>parseInt(value,16));
-    const deep='#'+rgb.map(value=>Math.round(value*.62).toString(16).padStart(2,'0')).join('');
-    document.documentElement.style.setProperty('--gold',color);
-    document.documentElement.style.setProperty('--gold-deep',deep);
+    applyBrandTheme(customer?.restaurant?.primaryColor);
   },[customer?.restaurant?.primaryColor]);
 
   useEffect(()=>{

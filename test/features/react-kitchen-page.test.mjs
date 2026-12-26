@@ -11,7 +11,7 @@ globalThis.EventSource=class {addEventListener(){} close(){}};
 
 const {render,screen,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
-const {default:KitchenQueuePage}=await vite.ssrLoadModule('/src/features/kitchen/KitchenQueuePage.jsx');
+const {default:KitchenQueuePage}=await vite.ssrLoadModule('/src/pages/kitchen/KitchenQueuePage.jsx');
 await vite.close();
 
 test('cozinha React avança o preparo e não oferece confirmar entrega sem permissão',async()=>{

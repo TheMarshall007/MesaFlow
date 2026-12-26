@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {requestJson} from '../../shared/api.js';
+import {requestJson} from '../../services/api.js';
 import CustomerOrderingPage from './CustomerOrderingPage.jsx';
 
 const customerPath=(slug,token)=>`/r/${encodeURIComponent(slug)}/mesa/${encodeURIComponent(token)}`;

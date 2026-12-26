@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolvePortal} from '../../client/src/shared/resolve-portal.js';
+import {resolvePortal} from '../../client/src/services/navigation/resolve-portal.js';
 
 test('resolve o portal correto a partir das rotas públicas e da equipe',()=>{
   const cases=[

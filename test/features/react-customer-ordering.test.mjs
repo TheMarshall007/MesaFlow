@@ -21,7 +21,7 @@ dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('op
 
 const {render,screen,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
-const {default:CustomerOrderingPage}=await vite.ssrLoadModule('/src/features/customer/CustomerOrderingPage.jsx');
+const {default:CustomerOrderingPage}=await vite.ssrLoadModule('/src/pages/customer/CustomerOrderingPage.jsx');
 await vite.close();
 
 test('cliente adiciona item, consulta estimativa e envia pedido na experiência React',async()=>{

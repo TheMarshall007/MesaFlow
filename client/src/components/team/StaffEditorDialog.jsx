@@ -1,0 +1,27 @@
+import {useState} from 'react';
+import {requestJson} from '../../services/api.js';
+import {staffApiPath} from '../../hooks/team/useStaffState.js';
+
+export default function StaffEditorDialog({slug,mode,staff,roles,permissionCatalog,onClose,onSaved}){
+  const [name,setName]=useState(mode==='role'?staff?.name||'':staff?.display_name||'');
+  const [fullName,setFullName]=useState(staff?.full_name||'');
+  const [username,setUsername]=useState(staff?.username||'');
+  const [roleId,setRoleId]=useState(String(staff?.role_id||roles.find(role=>role.active)?.id||''));
+  const [permissions,setPermissions]=useState(()=>new Set(mode==='role'?staff?.permissions||[]:staff?.additionalPermissions||[]));
+  const [saving,setSaving]=useState(false),[error,setError]=useState('');
+  const title=mode==='role'?(staff?'Editar cargo':'Criar cargo'):mode==='create-user'?'Adicionar pessoa':'Configurar acesso';
+  function togglePermission(key){const next=new Set(permissions);next.has(key)?next.delete(key):next.add(key);setPermissions(next);}
+  async function submit(event){event.preventDefault();setSaving(true);setError('');try{
+    let result;
+    if(mode==='role')result=await requestJson(staffApiPath(slug,staff?`/roles/${staff.id}`:'/roles'),{method:staff?'PATCH':'POST',body:JSON.stringify({name:name.trim(),permissions:[...permissions]})});
+    else if(mode==='create-user')result=await requestJson(staffApiPath(slug,'/users'),{method:'POST',body:JSON.stringify({displayName:name.trim(),fullName:fullName.trim(),username:username.trim(),roleId:Number(roleId)})});
+    else result=await requestJson(staffApiPath(slug,`/users/${staff.id}`),{method:'PATCH',body:JSON.stringify({roleId:Number(roleId),additionalPermissions:[...permissions]})});
+    await onSaved(result);onClose();
+  }catch(saveError){setError(saveError.message);setSaving(false);}}
+  const activeRoles=roles.filter(role=>role.active);
+  return <div className="dialog-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!saving)onClose();}}><form className="dialog-card team-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="team-editor-title" onSubmit={submit}>
+    <button type="button" className="dialog-close" aria-label="Fechar" disabled={saving} onClick={onClose}>×</button><p className="eyebrow">ACESSO DA EQUIPE</p><h2 id="team-editor-title">{title}</h2>
+    {mode==='role'?<><label className="field">Nome do cargo<input required minLength="2" maxLength="50" value={name} onChange={event=>setName(event.target.value)}/></label><fieldset className="field permission-list"><legend>Permissões</legend>{Object.entries(permissionCatalog).map(([key,label])=><label key={key}><input type="checkbox" checked={permissions.has(key)} onChange={()=>togglePermission(key)}/>{label}</label>)}</fieldset></>:<><label className="field">Nome na equipe<input required maxLength="80" value={name} onChange={event=>setName(event.target.value)}/></label>{mode==='create-user'&&<><label className="field">Nome completo<input required maxLength="120" value={fullName} onChange={event=>setFullName(event.target.value)}/></label><label className="field">Usuário de acesso<input required minLength="2" maxLength="32" pattern="[a-zA-Z0-9._-]+" autoComplete="off" value={username} onChange={event=>setUsername(event.target.value)}/></label></>}<label className="field">Cargo<select required value={roleId} onChange={event=>setRoleId(event.target.value)}>{activeRoles.map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>{mode==='member'&&<fieldset className="field permission-list"><legend>Acessos extras</legend>{Object.entries(permissionCatalog).map(([key,label])=><label key={key}><input type="checkbox" checked={permissions.has(key)} onChange={()=>togglePermission(key)}/>{label}</label>)}</fieldset>}</>}
+    {error&&<p role="alert" className="error-message">{error}</p>}<div className="row-actions"><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving||!roleId&&mode!=='role'}>{saving?'Salvando…':title}</button></div>
+  </form></div>;
+}

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
-import {requestJson} from '../../shared/api.js';
-import {getKitchenLaneEntries,kitchenGroupingSummary} from './order-groups.js';
+import {requestJson} from '../../services/api.js';
+import {getKitchenLaneEntries,kitchenGroupingSummary} from '../../services/kitchen/order-groups.js';
 
 const stages=[['new','Novo'],['preparing','Preparando'],['ready','Pronto']];
 const statusLabels={new:'Novo',preparing:'Preparando',ready:'Pronto',served:'Entregue',cancelled:'Cancelado'};
@@ -71,9 +71,10 @@ export default function KitchenQueuePage({slug,initialState}){
   useEffect(()=>{
     const stream=new EventSource(`${staffPath(slug)}/events`);
     const refresh=()=>load().catch(error=>setNotice(error.message));
+    const recoveryPoll=setInterval(refresh,10000);
     stream.addEventListener('orders_changed',refresh);stream.addEventListener('calls_changed',refresh);stream.addEventListener('kitchen_grouping_changed',refresh);
     const clock=setInterval(()=>setNow(Date.now()),1000);
-    return ()=>{stream.close();clearInterval(clock);};
+    return ()=>{stream.close();clearInterval(clock);clearInterval(recoveryPoll);};
   },[load,slug]);
 
   async function changeStatus(order,status){

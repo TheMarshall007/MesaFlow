@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {getKitchenLaneEntries,kitchenGroupingSummary} from '../../client/src/features/kitchen/order-groups.js';
+import {getKitchenLaneEntries,kitchenGroupingSummary} from '../../client/src/services/kitchen/order-groups.js';
 
 const item=(id,productId,options=[])=>({id,productId,name:'Temaki salmão',quantity:1,options});
 const order=(id,status,updated_at,items)=>({id,status,updated_at,items});

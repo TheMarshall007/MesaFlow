@@ -1,8 +1,8 @@
-import {resolvePortal} from './shared/resolve-portal.js';
-import LegacyPortal from './features/legacy/LegacyPortal.jsx';
-import CustomerOrderingPage from './features/customer/CustomerOrderingPage.jsx';
-import ReactStaffPortal from './features/team/ReactStaffPortal.jsx';
-import QrEntryPage from './features/customer/QrEntryPage.jsx';
+import {resolvePortal} from './services/navigation/resolve-portal.js';
+import LegacyPortal from './components/legacy/LegacyPortal.jsx';
+import CustomerOrderingPage from './pages/customer/CustomerOrderingPage.jsx';
+import StaffPortal from './pages/team/StaffPortal.jsx';
+import QrEntryPage from './pages/customer/QrEntryPage.jsx';
 
 const portalNames={
   home:'Apresentação do restaurante',
@@ -17,7 +17,7 @@ export default function App(){
   const route=resolvePortal(window.location);
   if(route.kind==='customer')return <CustomerOrderingPage route={route}/>;
   if(route.kind==='tableCustomer'||route.kind==='cardCustomer')return <QrEntryPage route={route}/>;
-  if(route.kind==='staff')return <ReactStaffPortal route={route}/>;
+  if(route.kind==='staff'||route.kind==='manager')return <StaffPortal route={route}/>;
   return <>
     <header className="topbar react-preview-bar">
       <a className="wordmark" href={`${window.location.pathname}?ui=react`} aria-label="MesaFlow React">

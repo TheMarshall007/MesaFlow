@@ -1,0 +1,42 @@
+import {useState} from 'react';
+import {requestJson} from '../../services/api.js';
+
+const blankProduct={name:'',category_id:'',description:'',kind:'menu',price_cents:0,options:[],festival_eligible:0,sells_extra:1,available:1};
+
+export default function ProductEditorDialog({slug,product,categories,onClose,onSaved}){
+  const source=product||blankProduct;
+  const [values,setValues]=useState({name:source.name,categoryId:source.category_id||'',description:source.description||'',kind:source.kind,price:(Number(source.price_cents||0)/100).toFixed(2),festivalEligible:Boolean(source.festival_eligible),sellsExtra:source.sells_extra!==0&&source.sells_extra!==false,available:source.available!==0&&source.available!==false});
+  const [options,setOptions]=useState(()=>source.options||[]);
+  const [image,setImage]=useState(null),[savedProductId,setSavedProductId]=useState(null),[saving,setSaving]=useState(false),[error,setError]=useState('');
+  function update(key,value){setValues(current=>({...current,[key]:value}));}
+  function updateOption(index,change){setOptions(current=>current.map((option,optionIndex)=>optionIndex===index?{...option,...change}:option));}
+  async function submit(event){
+    event.preventDefault();setSaving(true);setError('');
+    try{
+      if(options.some(option=>!option.name.trim()||!option.choices.length||option.choices.some(choice=>!choice.trim())))throw new Error('Cada grupo precisa de um nome e pelo menos uma opção.');
+      const price=Number(values.price);
+      if(!Number.isFinite(price)||price<0)throw new Error('Informe um preço válido.');
+      const payload={name:values.name.trim(),categoryId:values.categoryId?Number(values.categoryId):null,description:values.description.trim(),kind:values.kind,priceCents:Math.round(price*100),options,festivalEligible:values.festivalEligible,sellsExtra:values.sellsExtra,available:values.available};
+      const existingId=product?.id||savedProductId;
+      const result=await requestJson(existingId?`/api/restaurants/${encodeURIComponent(slug)}/staff/products/${existingId}`:`/api/restaurants/${encodeURIComponent(slug)}/staff/products`,{method:existingId?'PATCH':'POST',body:JSON.stringify(payload)});
+      const productId=existingId||result.id;
+      if(!existingId)setSavedProductId(productId);
+      if(image){const form=new FormData();form.set('image',image);await requestJson(`/api/restaurants/${encodeURIComponent(slug)}/staff/products/${productId}/image`,{method:'POST',body:form});}
+      await onSaved();onClose();
+    }catch(saveError){setError(saveError.message);setSaving(false);}
+  }
+  return <div className="dialog-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!saving)onClose();}}><form className="dialog-card product-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="product-editor-title" onSubmit={submit}>
+    <button type="button" className="dialog-close" onClick={onClose} aria-label="Fechar" disabled={saving}>×</button><p className="eyebrow">CATÁLOGO</p><h2 id="product-editor-title">{product?'Editar produto':'Adicionar produto'}</h2>
+    <label className="field">Nome<input required maxLength={120} value={values.name} onChange={event=>update('name',event.target.value)}/></label>
+    <label className="field">Categoria<select value={values.categoryId} onChange={event=>update('categoryId',event.target.value)}><option value="">Sem categoria</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+    <label className="field">Descrição<input maxLength={240} value={values.description} onChange={event=>update('description',event.target.value)}/></label>
+    <div className="grid"><label className="field">Tipo<select value={values.kind} onChange={event=>update('kind',event.target.value)}><option value="menu">À la carte</option><option value="festival">Participante do festival</option></select></label><label className="field">Preço em reais<input required type="number" min="0" step="0.01" value={values.price} onChange={event=>update('price',event.target.value)}/></label></div>
+    <section className="product-option-groups"><header className="panel-head"><div><h3>Opções para o cliente</h3><p className="subtle">Adicione grupos de escolha, como tipo de arroz ou tamanho.</p></div><button type="button" className="button small ghost" onClick={()=>setOptions(current=>[...current,{name:'',choices:[]}])}>Adicionar grupo</button></header>{options.map((option,index)=><fieldset className="panel" key={`option-${index}`}><legend>Grupo {index+1}</legend><label className="field">Nome do grupo<input required value={option.name} onChange={event=>updateOption(index,{name:event.target.value})} placeholder="Ex.: Tipo de arroz"/></label><label className="field">Opções separadas por vírgula<input required value={option.choices.join(', ')} onChange={event=>updateOption(index,{choices:event.target.value.split(',').map(choice=>choice.trim()).filter(Boolean)})} placeholder="Normal, Sem arroz"/></label><button type="button" className="button small ghost" onClick={()=>setOptions(current=>current.filter((_,optionIndex)=>optionIndex!==index))}>Remover grupo</button></fieldset>)}</section>
+    <label className="field"><input type="checkbox" checked={values.available} onChange={event=>update('available',event.target.checked)}/> Disponível no cardápio</label>
+    <label className="field"><input type="checkbox" checked={values.festivalEligible} onChange={event=>update('festivalEligible',event.target.checked)}/> Elegível a benefício de festival</label>
+    <label className="field"><input type="checkbox" checked={values.sellsExtra} onChange={event=>update('sellsExtra',event.target.checked)}/> Vender unidades acima do benefício</label>
+    <label className="field">Foto do produto<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>setImage(event.target.files?.[0]||null)}/><small>JPEG, PNG ou WebP, até 8 MB.</small></label>
+    {product?.imageUrl&&<img className="product-editor-preview" src={product.imageUrl} alt={`Foto de ${product.name}`}/>}
+    {error&&<p className="error-message" role="alert">{error}</p>}<div className="row-actions"><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving}>{saving?'Salvando…':product?'Salvar alterações':'Cadastrar produto'}</button></div>
+  </form></div>;
+}

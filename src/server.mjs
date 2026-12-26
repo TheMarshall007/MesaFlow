@@ -262,7 +262,7 @@ const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,`http://${req.headers.host??'localhost'}`),path=url.pathname;
     if(req.method==='GET'&&path==='/api/health') return send(res,200,{ok:true,product:'MesaFlow',version:'0.1.0'});
-    const reactPreview=url.searchParams.get('ui')==='react';
+    const reactPreview=url.searchParams.get('ui')==='react'||path.endsWith('/equipe')&&url.searchParams.has('invite');
     if(req.method==='GET'&&path==='/'&&!reactPreview&&url.searchParams.get('restaurant')&&url.searchParams.get('tab')) {
       res.writeHead(302,{location:'/', 'cache-control':'no-store'});return res.end();
     }

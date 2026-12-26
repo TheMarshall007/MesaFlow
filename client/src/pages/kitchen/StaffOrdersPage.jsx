@@ -1,0 +1,23 @@
+import {useEffect,useState} from 'react';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import EmptyState from '../../components/ui/EmptyState.jsx';
+import {requestJson} from '../../services/api.js';
+import {staffApiPath} from '../../hooks/team/useStaffState.js';
+
+const stages={new:['preparing','Iniciar preparo'],preparing:['ready','Marcar como pronto'],ready:['served','Confirmar entrega']};
+function timestamp(value){if(!value)return NaN;return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(value)?value:`${value.replace(' ','T')}Z`);}
+function elapsed(value,now){const start=timestamp(value);if(!Number.isFinite(start))return '—';const seconds=Math.max(0,Math.floor((now-start)/1000)),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60),rest=seconds%60;return hours?`${hours}:${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`:`${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`;}
+
+export default function StaffOrdersPage({slug,data,onRefresh}){
+  const [now,setNow]=useState(Date.now()),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+  const permissions=data.currentUser.permissions||{};
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[]);
+  async function changeStatus(order,status){
+    if(status==='cancelled'&&!window.confirm(`Cancelar o pedido #${order.id}?`))return;
+    setBusy(true);setNotice('');try{await requestJson(staffApiPath(slug,`/orders/${order.id}`),{method:'PATCH',body:JSON.stringify({status})});await onRefresh();}catch(error){setNotice(error.message);}finally{setBusy(false);}
+  }
+  const orders=[...data.orders].sort((a,b)=>timestamp(a.created_at)-timestamp(b.created_at));
+  const active=orders.filter(order=>!['served','cancelled'].includes(order.status)),history=orders.filter(order=>['served','cancelled'].includes(order.status));
+  function orderCard(order){const next=stages[order.status],mayAdvance=permissions.advanceOrders||permissions.updateOrderStatus;return <article className="row staff-order-row" key={order.id}><div className="row-main"><div className="row-title">Pedido #{order.id} · Mesa {order.table_number} · {order.tab_code} <StatusBadge status={order.status}/></div><div className="row-sub">Pedido às {new Date(timestamp(order.created_at)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · Neste estado {elapsed(order.updated_at,now)}</div><div className="row-sub">{order.items.map(item=>`${item.quantity}× ${item.name}${item.promoFreeQuantity?` · ${item.promoFreeQuantity} cortesia`:''}`).join(' · ')}</div>{order.items.filter(item=>item.note).map(item=><div className="row-sub" key={`note-${item.id}`}>Observação: {item.note}</div>)}</div><div className="row-actions">{next&&((order.status==='ready'&&permissions.markOrdersServed)|| (order.status!=='ready'&&mayAdvance))&&<button className="button small" disabled={busy} onClick={()=>changeStatus(order,next[0])}>{next[1]}</button>}{permissions.cancelOrders&&order.status!=='cancelled'&&order.status!=='served'&&<button className="button small ghost" disabled={busy} onClick={()=>changeStatus(order,'cancelled')}>Cancelar</button>}</div></article>;}
+  return <><section className="panel"><header className="panel-head"><div><p className="eyebrow">COZINHA E SALÃO</p><h2>Pedidos em andamento</h2><p className="subtle">O contador mostra há quanto tempo cada pedido está no estado atual.</p></div></header>{notice&&<p role="alert" className="error-message">{notice}</p>}{active.length?active.map(orderCard):<EmptyState>Nenhum pedido em andamento.</EmptyState>}</section>{history.length>0&&<details className="panel"><summary>Pedidos concluídos ou cancelados ({history.length})</summary><div className="rows">{history.slice(0,30).map(orderCard)}</div></details>}</>;
+}
