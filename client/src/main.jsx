@@ -1,0 +1,14 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import App from './App.jsx';
+import '../../public/styles.css';
+import '../../public/features/kitchen/kitchen.css';
+import '../../public/features/team/team.css';
+import './app.css';
+import './features/customer/customer.css';
+
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);

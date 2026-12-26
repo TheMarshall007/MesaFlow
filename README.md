@@ -6,6 +6,7 @@ Protótipo web local para comandas e operação de restaurantes de sushi. O pilo
 
 - Node.js 24 or newer (native `node:sqlite`). Install dependencies with `npm.cmd install`; `sharp` processes photo uploads and `busboy` parses multipart forms.
 - Na pasta `MesaFlow-App`, execute `npm.cmd start` no PowerShell ou `npm run start` em outro shell. Desenvolvimento com reinício automático: `npm.cmd run dev`.
+- O frontend React está sendo migrado gradualmente. Para desenvolver a prévia, rode o backend com `npm.cmd run dev` e, em outro terminal, `npm.cmd run dev:react`; abra `http://127.0.0.1:5173/?ui=react`. As rotas antigas continuam disponíveis durante a migração. `npm.cmd start` e `npm.cmd test` compilam o bundle React automaticamente.
 - Abra `http://127.0.0.1:4173`. Cliente de demonstração: escolha uma das opções na tela inicial ou escaneie o QR fixo de uma mesa no painel de equipe.
 - Perfis de demonstração: `gerente`, `garcom`, `cozinha`; PIN `1234`.
 - Configuração opcional: `PORT`, `HOST`, `PUBLIC_BASE_URL` e `MESAFLOW_DB`. Por padrão, o servidor liga apenas em `127.0.0.1` e grava o banco ignorado em `data/mesaflow.sqlite`.

@@ -1,0 +1,6 @@
+.react-preview-main{width:min(1440px,100%);margin:0 auto;padding:14px 20px 22px}
+.react-preview-context{display:flex;align-items:center;gap:12px;min-height:36px;color:var(--muted);font-size:11px}
+.react-preview-context .eyebrow{margin:0}
+.react-preview-context strong{color:var(--text);font-size:12px}
+.react-preview-frame{display:block;width:100%;height:calc(100dvh - 136px);min-height:520px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+@media(max-width:620px){.react-preview-main{padding:8px 8px 16px}.react-preview-context{gap:8px;font-size:10px}.react-preview-context .eyebrow{font-size:8px}.react-preview-frame{height:calc(100dvh - 124px);min-height:500px;border-radius:10px}}

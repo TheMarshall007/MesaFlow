@@ -262,7 +262,8 @@ const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,`http://${req.headers.host??'localhost'}`),path=url.pathname;
     if(req.method==='GET'&&path==='/api/health') return send(res,200,{ok:true,product:'MesaFlow',version:'0.1.0'});
-    if(req.method==='GET'&&path==='/'&&url.searchParams.get('restaurant')&&url.searchParams.get('tab')) {
+    const reactPreview=url.searchParams.get('ui')==='react';
+    if(req.method==='GET'&&path==='/'&&!reactPreview&&url.searchParams.get('restaurant')&&url.searchParams.get('tab')) {
       res.writeHead(302,{location:'/', 'cache-control':'no-store'});return res.end();
     }
     if(await menuPublicRoutes(req,res,path))return;
@@ -572,7 +573,7 @@ const server=createServer(async(req,res)=>{
     }
     if(req.method==='GET') {
       const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|cartao\/[^/]+|equipe|gestao)$/.test(path);
-      const requested=decodeURIComponent(path==='/'||appRoute?'/index.html':path),file=resolve(root,'.'+requested);
+      const requested=decodeURIComponent(path==='/'||appRoute?(reactPreview?'/react/index.html':'/index.html'):path),file=resolve(root,'.'+requested);
       if(!file.startsWith(root+sep)&&file!==root) return fail(res,403,'Acesso negado');
       try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache','referrer-policy':'no-referrer'});return res.end(data); }
       catch { return fail(res,404,'Arquivo não encontrado'); }

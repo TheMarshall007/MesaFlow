@@ -47,6 +47,15 @@ test('cliente abre cardápio sem conta e gerente vê a operação autenticada',a
   const denied=await request('/api/restaurants/koi-sushi/staff/state');assert.equal(denied.response.status,401);
 });
 
+test('React preview is served on demand while the current frontend remains the default',async()=>{
+  const legacy=await fetch(base+'/r/koi-sushi/equipe'),legacyHtml=await legacy.text();
+  assert.equal(legacy.status,200);assert.match(legacyHtml,/src="\/app\.js"/);
+  const preview=await fetch(base+'/r/koi-sushi/equipe?ui=react'),previewHtml=await preview.text();
+  assert.equal(preview.status,200);assert.match(previewHtml,/\/react\/assets\/index-[\w-]+\.js/);
+  const scriptPath=previewHtml.match(/src="([^"]+\.js)"/)?.[1];assert.ok(scriptPath);
+  const script=await fetch(base+scriptPath);assert.equal(script.status,200);assert.match(script.headers.get('content-type')||'',/javascript/);
+});
+
 test('temporizador da cozinha formata duração sem depender do relógio do dispositivo',()=>{
   assert.equal(formatKitchenElapsed(0),'00:00');
   assert.equal(formatKitchenElapsed(65_999),'01:05');
