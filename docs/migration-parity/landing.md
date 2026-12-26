@@ -16,6 +16,7 @@
 
 - `node --test test/features/react-landing-page.test.mjs` — 2 testes passaram.
 - O teste da landing verificou a presença das cenas e três telefones, fluxo de filtro/detalhe do catálogo, abertura do QR e reinício da demonstração. Também verifica que a arte de atendimento é irmã de `story-copy` e recebe `data-story-reveal`.
+- `test/features/parity-visual-regressions.test.mjs` protege a regra desktop de duas colunas da cena de atendimento e o empilhamento/largura herdados no breakpoint móvel.
 - O teste com `prefers-reduced-motion: reduce` verificou que clicar em “Conheça o cardápio” usa `scrollIntoView({behavior: 'auto', block: 'start'})` e que a demonstração não inicia ciclo automático.
 
 ## Capturas desktop e móvel
