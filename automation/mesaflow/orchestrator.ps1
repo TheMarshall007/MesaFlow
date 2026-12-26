@@ -39,6 +39,10 @@ $deadline = (Get-Date).AddMinutes([double]$config.maxMinutes)
 function Write-Event([string]$Message) {
     Add-Content -Encoding UTF8 (Join-Path $runDir 'events.log') "$(Get-Date -Format o) $Message"
 }
+function Write-Activity([string]$Message) {
+    Write-Host "[$(Get-Date -Format HH:mm:ss)] $Message"
+    Write-Event $Message
+}
 function Save-State {
     $temp = "$statePath.tmp"
     $state | ConvertTo-Json -Depth 20 | Set-Content -Encoding UTF8 $temp
@@ -68,6 +72,9 @@ function Invoke-Git([string]$Dir, [string[]]$Arguments) {
     $info.StandardErrorEncoding = [Text.Encoding]::UTF8
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $info
+    $verb = $Arguments | Where-Object { $_ -in @('status','diff','rev-parse','ls-files','write-tree','log','commit','add','worktree') } | Select-Object -First 1
+    if (!$verb) { $verb = 'consulta' }
+    Write-Activity "Git $verb | pasta: $Dir"
     [void]$process.Start()
     try {
         $stdout = [MesaBoundedLogPump]::Capture($process.StandardOutput, 1048576)
@@ -152,7 +159,7 @@ function Read-LogTail([string]$Path, [int]$MaxBytes = 32768) {
         return [Text.Encoding]::UTF8.GetString($bytes, 0, $read)
     } finally { $stream.Dispose() }
 }
-function Invoke-Bounded([string]$Executable, [string[]]$Arguments, [string]$Dir, [string]$LogBase, [datetime]$Until, [string]$InputFile) {
+function Invoke-Bounded([string]$Executable, [string[]]$Arguments, [string]$Dir, [string]$LogBase, [datetime]$Until, [string]$InputFile, [string]$Activity = '') {
     $remaining = [math]::Min(($Until - (Get-Date)).TotalMilliseconds, [int]::MaxValue)
     if ($remaining -le 0) { return @{ code = -1; timeout = $true } }
     $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -168,9 +175,15 @@ function Invoke-Bounded([string]$Executable, [string[]]$Arguments, [string]$Dir,
     $info.StandardErrorEncoding = [Text.Encoding]::UTF8
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $info
-    Write-Host "[$(Get-Date -Format HH:mm:ss)] Iniciando $Executable | pasta: $Dir"
+    if (!$Activity) { $Activity = 'execução de processo' }
+    Write-Activity "$Activity | iniciando $Executable | pasta: $Dir"
+    if (!$InputFile) {
+        $targets = @($Arguments | Where-Object { $_ -match '^test[/\\][\w./\\-]+\.(mjs|cjs|js|json)$' } | Select-Object -First 5)
+        if ($targets.Count) { Write-Activity "Arquivos de teste: $($targets -join ', ')" }
+    }
     Write-Host "Logs: $LogBase.stdout.log e $LogBase.stderr.log"
     [void]$process.Start()
+    Write-Activity "$Activity | PID $($process.Id)"
     $pump = New-Object MesaBoundedLogPump
     $outTask = $pump.Start($process.StandardOutput, "$LogBase.stdout.log", $true)
     $errTask = $pump.Start($process.StandardError, "$LogBase.stderr.log", $false)
@@ -205,7 +218,10 @@ function Invoke-Bounded([string]$Executable, [string[]]$Arguments, [string]$Dir,
                         if ($message.Length -gt 500) { $message = $message.Substring(0,500) + '...' }
                         Write-Host "[$(Get-Date -Format HH:mm:ss)] Codex: $message"
                     } elseif ($event.type -eq 'item.started' -and $event.item.type -eq 'command_execution') {
-                        Write-Host "[$(Get-Date -Format HH:mm:ss)] Codex executando comando"
+                        $commandText = [string]$event.item.command
+                        $tool = [regex]::Match($commandText, '(?i)\b(git|rg|node|npm|npx|python|Get-ChildItem|Get-Content|Get-Command|Select-String|Test-Path)\b').Value
+                        if (!$tool) { $tool = 'comando local' }
+                        Write-Host "[$(Get-Date -Format HH:mm:ss)] Codex | $tool | $Activity"
                     }
                 } catch { }
             }
@@ -224,7 +240,7 @@ function Invoke-Bounded([string]$Executable, [string[]]$Arguments, [string]$Dir,
         [Threading.Tasks.Task]::WaitAll(@($outTask, $errTask))
         $finished = !$memoryExceeded -and (Get-Date) -lt $Until
         $code = $process.ExitCode
-        Write-Host "[$(Get-Date -Format HH:mm:ss)] $Executable encerrou com código $code"
+        Write-Activity "$Activity | $Executable encerrou com código $code"
     } finally {
         if (!$process.HasExited) { & taskkill.exe /PID $process.Id /T /F | Out-Null }
         $process.Dispose()
@@ -353,7 +369,7 @@ try {
             $index = 0
             foreach ($test in $task.tests) {
                 $index++
-                $testResult = Invoke-Bounded $test.command @($test.args) $state.worktree (Join-Path $runDir "$($task.id)-recovery-test-$index") $deadline ''
+                $testResult = Invoke-Bounded $test.command @($test.args) $state.worktree (Join-Path $runDir "$($task.id)-recovery-test-$index") $deadline '' "$($task.id) | $($task.title) | teste de recuperação $index/$(@($task.tests).Count)"
                 if ($testResult.timeout -or $testResult.code -ne 0) { throw 'Teste de recuperação falhou. Índice preservado.' }
             }
             Assert-Scope $task $state.worktree
@@ -399,7 +415,7 @@ $feedback
 "@
             [IO.File]::WriteAllText($promptFile, $prompt)
             $cliArguments = @($config.codexArgs | Where-Object { $null -ne $_ }) + @('exec','--sandbox','workspace-write','--json','-')
-            $result = Invoke-Bounded $config.codex $cliArguments $state.worktree $base $taskDeadline $promptFile
+            $result = Invoke-Bounded $config.codex $cliArguments $state.worktree $base $taskDeadline $promptFile "$($task.id) | $($task.title) | implementação, tentativa $($record.attempts)"
             $codexText = (Read-LogTail "$base.stdout.log") + (Read-LogTail "$base.stderr.log")
             if ($codexText -match '(?i)(usage limit|rate limit exceeded|usage_limit_reached|insufficient_quota|hit your.*limit)') {
                 $reason = 'limite-codex'; Write-Event $reason; break
@@ -418,7 +434,7 @@ $feedback
             $index = 0
             foreach ($test in $task.tests) {
                 $index++
-                $testResult = Invoke-Bounded $test.command @($test.args) $state.worktree "$base-test-$index" $taskDeadline ''
+                $testResult = Invoke-Bounded $test.command @($test.args) $state.worktree "$base-test-$index" $taskDeadline '' "$($task.id) | $($task.title) | teste $index/$(@($task.tests).Count)"
                 Write-Event "Teste $index codigo $($testResult.code)"
                 if ($testResult.timeout -or $testResult.code -ne 0) { $passed = $false; break }
             }
