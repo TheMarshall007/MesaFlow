@@ -7,13 +7,13 @@ function ensureQrDecoder(){
   return decoderLoad;
 }
 
-function isRestaurantQr(value,slug){
+export function resolveRestaurantQr(value,slug){
   try{
     const url=new URL(value,window.location.origin);
-    if(url.origin!==window.location.origin)return false;
     const parts=url.pathname.split('/').filter(Boolean);
-    return parts[0]==='r'&&decodeURIComponent(parts[1]||'')===slug&&['mesa-fixa','cartao'].includes(parts[2])&&Boolean(parts[3]);
-  }catch{return false;}
+    if(parts[0]!=='r'||decodeURIComponent(parts[1]||'')!==slug||!['mesa-fixa','cartao','mesa'].includes(parts[2])||!parts[3])return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  }catch{return null;}
 }
 
 export default function QrScannerDialog({open,slug,onClose}){
@@ -25,8 +25,9 @@ export default function QrScannerDialog({open,slug,onClose}){
     const stop=()=>{running=false;window.cancelAnimationFrame?.(frame);stream?.getTracks().forEach(track=>track.stop());};
     const accept=value=>{
       if(!value)return;
-      if(!isRestaurantQr(value,slug)){setStatus('Este QR não pertence a este restaurante.');return;}
-      stop();window.location.assign(value);
+      const path=resolveRestaurantQr(value,slug);
+      if(!path){setStatus('Este QR não pertence a este restaurante.');return;}
+      stop();window.location.assign(path);
     };
     const scan=async()=>{
       const video=videoRef.current;
@@ -55,8 +56,10 @@ export default function QrScannerDialog({open,slug,onClose}){
     const file=event.target.files?.[0];if(!file)return;
     try{
       await ensureQrDecoder();
-      const bitmap=await createImageBitmap(file),canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(bitmap,0,0,canvas.width,canvas.height);const pixels=context.getImageData(0,0,canvas.width,canvas.height);bitmap.close();const value=window.jsQR(pixels.data,pixels.width,pixels.height,{inversionAttempts:'attemptBoth'})?.data;
-      if(!value)setStatus('Não encontrei um QR legível nessa foto. Escolha outra imagem.');else if(!isRestaurantQr(value,slug))setStatus('Este QR não pertence a este restaurante.');else window.location.assign(value);
+      const bitmap=await createImageBitmap(file);let value;
+      try{const canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(bitmap,0,0,canvas.width,canvas.height);const pixels=context.getImageData(0,0,canvas.width,canvas.height);value=window.jsQR(pixels.data,pixels.width,pixels.height,{inversionAttempts:'attemptBoth'})?.data;}finally{bitmap.close();}
+      const path=value&&resolveRestaurantQr(value,slug);
+      if(!value)setStatus('Não encontrei um QR legível nessa foto. Escolha outra imagem.');else if(!path)setStatus('Este QR não pertence a este restaurante.');else window.location.assign(path);
     }catch{setStatus('Não consegui abrir essa foto. Escolha outra imagem.');}
     event.target.value='';
   }
