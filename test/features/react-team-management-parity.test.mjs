@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import React from 'react';
+import {createServer} from 'vite';
+import {effectiveStaffPermissions,extraPermissionsForRole,normalizeTeamSearch} from '../../client/src/services/team/team-access.js';
+
+const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'http://127.0.0.1:5173/r/koi-sushi/gestao?ui=react'});
+globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.Node=dom.window.Node;globalThis.FormData=dom.window.FormData;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:dom.window.navigator});
+const {render,screen,fireEvent,cleanup,waitFor}=await import('@testing-library/react');
+const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+const {default:TeamManagementPage}=await vite.ssrLoadModule('/src/pages/team/TeamManagementPage.jsx');
+const {default:StaffEditorDialog}=await vite.ssrLoadModule('/src/components/team/StaffEditorDialog.jsx');
+const {default:InviteActivationPage}=await vite.ssrLoadModule('/src/pages/team/InviteActivationPage.jsx');
+await vite.close();
+
+const data={currentUser:{id:1},permissionCatalog:{viewOrders:'Ver pedidos',manageTeam:'Gerenciar equipe'},staff:[
+  {id:1,display_name:'João Silva',full_name:'João da Silva',username:'joao',roleName:'Gerente',role:'manager',active:true,credentialReady:true,permissions:{manageTeam:true}},
+  {id:2,display_name:'Ana',full_name:'Ana Costa',username:'ana.c',roleName:'Caixa',role:'cashier',active:true,credentialReady:false,inviteRequired:true,role_id:2,additionalPermissions:['viewOrders'],permissions:{viewOrders:true}}
+],roles:[{id:1,name:'Gerente',active:true,protected:true,permissions:['manageTeam']},{id:2,name:'Caixa',active:true,protected:false,permissions:['viewOrders']}],devices:[]};
+
+test('busca ignora acentos e filtra pelo estado/cargo da pessoa',()=>{
+  assert.equal(normalizeTeamSearch('  JoÃO '),'joao');
+  const view=render(React.createElement(TeamManagementPage,{slug:'koi-sushi',data,onRefresh:async()=>{}}));
+  const search=screen.getByRole('searchbox',{name:'Buscar pessoa'});
+  fireEvent.change(search,{target:{value:'convite pendente'}});
+  assert.equal(screen.queryByText('João Silva'),null);
+  assert.ok(screen.getByText('Ana'));
+  fireEvent.change(search,{target:{value:'GERENTE'}});
+  assert.ok(screen.getByText('João Silva'));
+  assert.equal(screen.queryByText('Ana'),null);
+  view.unmount();cleanup();
+});
+
+test('cargos protegidos não oferecem edição/arquivamento e permissões efetivas somam cargo e extras',()=>{
+  assert.deepEqual(effectiveStaffPermissions(['viewOrders','manageTeam'],['viewOrders','manageSettings']),['viewOrders','manageTeam','manageSettings']);
+  const view=render(React.createElement(TeamManagementPage,{slug:'koi-sushi',data,onRefresh:async()=>{}}));
+  const protectedRow=document.querySelector('.row');
+  assert.equal(protectedRow.querySelector('[data-role-edit]'),null);
+  assert.equal(protectedRow.querySelector('[data-role-archive]'),null);
+  view.unmount();cleanup();
+});
+
+test('editor bloqueia acesso herdado e remove da carga os extras que viraram herdados',async()=>{
+  const staff={...data.staff[1],additionalPermissions:['viewOrders','manageTeam']};
+  const view=render(React.createElement(StaffEditorDialog,{slug:'koi-sushi',mode:'member',staff,roles:[...data.roles,{id:3,name:'Supervisor',active:true,protected:false,permissions:['manageTeam']}],permissionCatalog:data.permissionCatalog,onClose:()=>{},onSaved:async()=>{}}));
+  const inherited=screen.getByLabelText(/Ver pedidos/);
+  assert.equal(inherited.checked,true);assert.equal(inherited.disabled,true);
+  assert.deepEqual(extraPermissionsForRole(['viewOrders','manageTeam'],['manageTeam']),['viewOrders']);
+  view.unmount();cleanup();
+});
+
+test('convite inválido exibe estado de erro recuperável',async()=>{
+  globalThis.fetch=async()=>new Response(JSON.stringify({error:'Convite inválido, usado ou expirado'}),{status:410,headers:{'content-type':'application/json'}});
+  const view=render(React.createElement(InviteActivationPage,{slug:'koi-sushi',token:'bad-token'}));
+  await waitFor(()=>assert.ok(screen.getByRole('alert')));
+  assert.match(screen.getByRole('alert').textContent,/Convite inválido, usado ou expirado/);
+  assert.ok(screen.getByRole('link',{name:'Ir para o acesso da equipe'}));
+  view.unmount();cleanup();
+});
+
+test('falha ao salvar acesso permanece no diálogo e apresenta a mensagem da API',async()=>{
+  globalThis.fetch=async()=>new Response(JSON.stringify({error:'Cargo protegido do sistema'}),{status:409,headers:{'content-type':'application/json'}});
+  const view=render(React.createElement(StaffEditorDialog,{slug:'koi-sushi',mode:'member',staff:data.staff[1],roles:data.roles,permissionCatalog:data.permissionCatalog,onClose:()=>{},onSaved:async()=>{}}));
+  fireEvent.click(screen.getByRole('button',{name:'Configurar acesso'}));
+  await waitFor(()=>assert.match(screen.getByRole('alert').textContent,/Cargo protegido do sistema/));
+  view.unmount();cleanup();
+});
