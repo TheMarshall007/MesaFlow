@@ -332,10 +332,12 @@ test('leitor QR local decodifica imagem capturada sem API nativa',async()=>{
 });
 
 
-test('login reconhece o navegador cadastrado e rejeita nome de dispositivo como prova',async()=>{
+test('login permite novo navegador ao gerente e exige convite para os demais',async()=>{
   const loginPath='/api/restaurants/koi-sushi/login';
-  const denied=await request(loginPath,{method:'POST',body:{username:'gerente',pin:'1234',deviceLabel:'Dispositivo'}});
+  const denied=await request(loginPath,{method:'POST',body:{username:'garcom',password:'Teste-seguro-garcom',deviceLabel:'Dispositivo'}});
   assert.equal(denied.response.status,403);
+  const managerNew=await request(loginPath,{method:'POST',body:{username:'gerente',pin:'1234'}});
+  assert.equal(managerNew.response.status,200);
   const accepted=await request(loginPath,{method:'POST',cookie:managerCookie,body:{username:'gerente',pin:'1234',deviceLabel:'Rótulo falsificado'}});
   assert.equal(accepted.response.status,200);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});

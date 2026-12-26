@@ -27,7 +27,7 @@ Abra o painel da gerencia pela mesma origem LAN e use **Ver QR** para obter o SV
 
 ## Acesso da equipe
 
-O servidor gera um token aleatório e o guarda em um cookie HttpOnly. O banco armazena seu hash. O rótulo do navegador e sistema operacional é gerado automaticamente para identificação na gerência e não autentica o usuário. Um navegador novo para uma conta já cadastrada exige convite da gerência. Cookies apagados exigem novo convite. O token identifica o perfil do navegador, sem impressão digital do hardware. Para produção, use HTTPS e revise a política de sessões.
+O servidor gera um token aleatório e o guarda em um cookie HttpOnly. O banco armazena seu hash. O rótulo do navegador e sistema operacional é gerado automaticamente para identificação na gerência e não autentica o usuário. A conta de gerente pode entrar em um navegador novo com suas credenciais. Para os demais perfis já cadastrados, um navegador novo exige convite da gerência. O token identifica o perfil do navegador, sem impressão digital do hardware. Para produção, use HTTPS e revise a política de sessões.
 
 ## Fluxos disponíveis
 

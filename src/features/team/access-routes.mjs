@@ -25,7 +25,7 @@ export function createTeamAccessRoutes({db,body,fail,send,cookie,hash,scryptSync
           let deviceToken=readDeviceToken(cookie,req);
           const devices=db.prepare('SELECT id,token_hash,active FROM staff_devices WHERE user_id=? AND restaurant_id=?').all(user.id,restaurant.id);
           const device=devices.find(row=>row.active&&deviceToken&&row.token_hash===hash(deviceToken));
-          if(devices.length&&!device)return handledFail(res,403,'Acesso em um novo dispositivo exige convite da gerência');
+          if(user.role!=='manager'&&devices.length&&!device)return handledFail(res,403,'Acesso em um novo dispositivo exige convite da gerência');
           let deviceId=device?.id;
           if(!device){
             const known=deviceToken&&db.prepare('SELECT id FROM staff_devices WHERE restaurant_id=? AND token_hash=? AND active=1').get(restaurant.id,hash(deviceToken));
