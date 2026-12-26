@@ -37,3 +37,19 @@ test('cozinha React avança o preparo e não oferece confirmar entrega sem permi
     assert.ok((await screen.findAllByText('Preparando')).length>=1);
   }finally{view.unmount();cleanup();}
 });
+
+test('lote parcial mantém uma ação por pedido e respeita cancelOrders',async()=>{
+  const state={restaurant:{name:'Koi Sushi'},currentUser:{permissions:{kitchenQueue:true,advanceOrders:true,markOrdersServed:false,cancelOrders:false}},kitchenGrouping:{enabled:true,eligibleProductIds:[7]},products:[{id:7,name:'Temaki',available:true}],orders:[
+    {id:91,status:'new',created_at:'2026-12-25 12:00:00',updated_at:'2026-12-25 12:00:00',table_number:1,tab_code:'KOI-R01',items:[{id:911,productId:7,name:'Temaki',quantity:1,options:[],note:''},{id:912,productId:8,name:'Sashimi',quantity:1,options:[],note:''}]},
+    {id:92,status:'new',created_at:'2026-12-25 12:01:00',updated_at:'2026-12-25 12:01:00',table_number:2,tab_code:'KOI-R02',items:[{id:921,productId:7,name:'Temaki',quantity:1,options:[],note:''}]}
+  ]};
+  globalThis.fetch=async()=>new Response(JSON.stringify(state),{status:200,headers:{'content-type':'application/json','date':'Fri, 25 Dec 2026 12:02:00 GMT'}});
+  const view=render(React.createElement(KitchenQueuePage,{slug:'koi-sushi',initialState:state}));
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Quadro'}));
+    assert.equal(screen.getAllByRole('button',{name:'Iniciar'}).length,2);
+    assert.equal(screen.queryByRole('button',{name:'Cancelar'}),null);
+    assert.ok(screen.getByText(/Este pedido também contém itens agrupados/));
+    assert.equal(screen.getByRole('heading',{name:'Novo'}).parentElement.querySelector('span').textContent,'2 pedidos');
+  }finally{view.unmount();cleanup();}
+});

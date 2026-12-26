@@ -3,7 +3,7 @@
 .kitchen-grouping-summary,.kitchen-grouping-opportunities{font-size:11px;color:var(--gold2)}
 .kitchen-notice{padding:10px 12px;border:1px solid var(--gold);border-radius:10px;color:var(--gold2)}
 .kitchen-list{display:grid;gap:16px}
-.kitchen-kanban{display:grid;grid-template-columns:repeat(3,minmax(260px,1fr));align-items:start;gap:14px;overflow:auto}
+.kitchen-kanban{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px}
 .kitchen-stage{min-width:0;padding:15px}
 .kitchen-stage-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
 .kitchen-stage-heading h2{margin:0;font:600 21px Georgia,serif;color:var(--gold2)}
@@ -29,5 +29,5 @@
 .dialog-overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;overflow:auto;padding:12px;background:#000a}
 .kitchen-grouping-suggestion-form{position:relative;width:min(620px,100%);max-height:calc(100dvh - 24px);overflow:auto}
 .kitchen-grouping-suggestion-form textarea{min-height:90px;resize:vertical}
-@media(max-width:900px){.kitchen-kanban{grid-template-columns:repeat(3,minmax(280px,82vw))}}
-@media(max-width:620px){.kitchen-toolbar{align-items:flex-start}.kitchen-toolbar .kitchen-grouping-summary,.kitchen-toolbar .kitchen-grouping-opportunities{width:100%}.kitchen-kanban{grid-template-columns:minmax(0,1fr);overflow:visible}.kitchen-order-list-row{display:grid}}
+@media(max-width:980px){.kitchen-kanban{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.kitchen-toolbar{align-items:flex-start}.kitchen-toolbar .kitchen-grouping-summary,.kitchen-toolbar .kitchen-grouping-opportunities{width:100%}.kitchen-kanban{grid-template-columns:minmax(0,1fr)}.kitchen-order-list-row{display:grid}}

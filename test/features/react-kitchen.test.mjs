@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {getKitchenLaneEntries,kitchenGroupingSummary} from '../../client/src/services/kitchen/order-groups.js';
+import {elapsedFromServerAnchor,formatKitchenElapsed} from '../../public/features/kitchen/timer.js';
 
 const item=(id,productId,options=[])=>({id,productId,name:'Temaki salmão',quantity:1,options});
 const order=(id,status,updated_at,items)=>({id,status,updated_at,items});
@@ -28,4 +29,10 @@ test('React kitchen shows independent items when grouping is off and can sort ol
   const entries=getKitchenLaneEntries(orders,{enabled:false,eligibleProductIds:[7]},true);
   assert.deepEqual(entries.map(entry=>entry.order.id),[2,1]);
   assert.deepEqual(kitchenGroupingSummary(orders,[7]),{batchCount:1,unitCount:2});
+});
+
+test('React kitchen elapsed timers follow the server clock anchor',()=>{
+  const elapsed=elapsedFromServerAnchor({startedAt:'2026-12-25 12:00:00',serverTimeMs:Date.parse('2026-12-25T12:02:00Z'),anchorPerformanceMs:1000,nowPerformanceMs:1600});
+  assert.equal(formatKitchenElapsed(elapsed),'02:00');
+  assert.equal(elapsedFromServerAnchor({startedAt:'invalid',serverTimeMs:1000,anchorPerformanceMs:0,nowPerformanceMs:1}),null);
 });
