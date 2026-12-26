@@ -1,0 +1,5 @@
+/* Match the legacy tab strip while keeping keyboard focus visible. */
+.tabs{scrollbar-width:thin;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+.tab-button:focus-visible,.wordmark:focus-visible,.topbar button:focus-visible,.access-card input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.tab-button.active{font-weight:700}
+@media(max-width:650px){.tabs{margin-inline:-2px;padding-inline:2px}.tab-button{min-height:44px;padding-inline:12px}}

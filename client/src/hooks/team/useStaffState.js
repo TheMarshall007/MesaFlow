@@ -6,11 +6,11 @@ export function staffApiPath(slug,suffix=''){
 }
 
 export default function useStaffState(slug,initialState){
-  const [data,setData]=useState(initialState),[error,setError]=useState(''),[loading,setLoading]=useState(false);
+  const [data,setData]=useState(initialState),[error,setError]=useState(null),[loading,setLoading]=useState(false);
   const refresh=useCallback(async()=>{
     setLoading(true);
-    try{setData(await requestJson(staffApiPath(slug,'/state')));setError('');}
-    catch(loadError){setError(loadError.message);throw loadError;}
+    try{setData(await requestJson(staffApiPath(slug,'/state')));setError(null);}
+    catch(loadError){setError(loadError);throw loadError;}
     finally{setLoading(false);}
   },[slug]);
 

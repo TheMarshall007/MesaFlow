@@ -9,6 +9,7 @@ import './styles/app.css';
 import './styles/customer/customer.css';
 import './styles/customer/landing.css';
 import './styles/kitchen/kitchen-react.css';
+import './styles/team-shell.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
