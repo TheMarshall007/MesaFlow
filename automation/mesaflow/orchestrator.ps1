@@ -273,6 +273,12 @@ try {
         }
         Save-State
     }
+    foreach ($task in $brainTasks) {
+        $entry = Get-Record $task.id
+        if ($entry -and $entry.status -eq 'done' -and $task.brainStatus -eq 'em andamento') {
+            Update-BrainTask $task.id 'aguardando sua validação' "Checkpoint recuperado. Commit $($entry.commit), branch $($state.branch)."
+        }
+    }
     while ((Get-Date) -lt $deadline) {
         $eligible = @($tasks | Where-Object {
             $candidate = $_

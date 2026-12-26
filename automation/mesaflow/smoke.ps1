@@ -1,8 +1,9 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ("mesaflow-smoke-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force (Join-Path $fixture 'automation\mesaflow') | Out-Null
 $automation = Join-Path $fixture 'automation\mesaflow'
 Copy-Item (Join-Path $PSScriptRoot 'orchestrator.ps1') $automation
+Copy-Item (Join-Path $PSScriptRoot 'brain-sync.ps1') $automation
 @'
 require('node:fs').writeFileSync('result.txt', 'ok');
 '@ | Set-Content -Encoding ASCII (Join-Path $fixture 'mock.cjs')
