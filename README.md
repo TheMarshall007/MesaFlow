@@ -6,7 +6,7 @@ Protótipo web local para comandas e operação de restaurantes de sushi. O pilo
 
 - Node.js 24 or newer (native `node:sqlite`). Install dependencies with `npm.cmd install`; `sharp` processes photo uploads and `busboy` parses multipart forms.
 - Na pasta `MesaFlow-App`, execute `npm.cmd start` no PowerShell ou `npm run start` em outro shell. Desenvolvimento com reinício automático: `npm.cmd run dev`.
-- O frontend React está sendo migrado gradualmente. Para desenvolver a prévia, rode o backend com `npm.cmd run dev` e, em outro terminal, `npm.cmd run dev:react`; abra `http://127.0.0.1:5173/?ui=react`. As rotas antigas continuam disponíveis durante a migração. `npm.cmd start` e `npm.cmd test` compilam o bundle React automaticamente.
+- O frontend é React. Para desenvolver, rode o backend com `npm.cmd run dev` e, em outro terminal, `npm.cmd run dev:react`; abra `http://127.0.0.1:5173/`. `npm.cmd start` e `npm.cmd test` compilam o bundle React automaticamente. A interface HTML anterior está preservada na branch `backup/mesaflow-legado-pre-react`.
 - Abra `http://127.0.0.1:4173`. Cliente de demonstração: escolha uma das opções na tela inicial ou escaneie o QR fixo de uma mesa no painel de equipe.
 - Perfis de demonstração: `gerente`, `garcom`, `cozinha`; PIN `1234`.
 - Configuração opcional: `PORT`, `HOST`, `PUBLIC_BASE_URL` e `MESAFLOW_DB`. Por padrão, o servidor liga apenas em `127.0.0.1` e grava o banco ignorado em `data/mesaflow.sqlite`.
@@ -24,6 +24,10 @@ npm.cmd start
 ```
 
 Abra o painel da gerencia pela mesma origem LAN e use **Ver QR** para obter o SVG. QRs que ja codificam `127.0.0.1` precisam ser gerados novamente para atualizar o endereco; o token estavel do cartao nao muda. O celular precisa estar na mesma rede local. No HTTP da rede local, **Fotografar QR do cartao** abre a camera do celular e le a imagem capturada; a leitura ao vivo continua disponivel em HTTPS.
+
+## Acesso da equipe
+
+O servidor gera um token aleatório e o guarda em um cookie HttpOnly. O banco armazena seu hash. O rótulo do navegador e sistema operacional é gerado automaticamente para identificação na gerência e não autentica o usuário. Um navegador novo para uma conta já cadastrada exige convite da gerência. Cookies apagados exigem novo convite. O token identifica o perfil do navegador, sem impressão digital do hardware. Para produção, use HTTPS e revise a política de sessões.
 
 ## Fluxos disponíveis
 

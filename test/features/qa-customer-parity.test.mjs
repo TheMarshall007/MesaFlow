@@ -31,14 +31,14 @@ test('MESA-045: opções, falha/recuperação, nota, envio, chamado e refresh SS
     fireEvent.change(screen.getByLabelText('Tamanho'),{target:{value:'Grande'}});
     fireEvent.click(screen.getByRole('button',{name:'Adicionar'}));await screen.findByText('1 item no pedido');
     await waitFor(()=>assert.ok(calls.some(call=>call.url.endsWith('/estimate'))));
-    fireEvent.click(screen.getByRole('button',{name:'Revisar e enviar'}));await waitFor(()=>assert.equal(document.querySelector('dialog')?.open,true));
+    fireEvent.click(screen.getByRole('button',{name:'Revisar e enviar'}));await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Revise seu pedido'})),true));
     await screen.findByRole('alert');
     assert.equal(document.querySelector('.cart-bar span')?.textContent,'Não foi possível calcular');
     fireEvent.click(screen.getByRole('button',{name:'Tentar calcular novamente'}));
     await waitFor(()=>assert.ok(!screen.queryByRole('button',{name:'Tentar calcular novamente'})));
     fireEvent.change(screen.getByPlaceholderText('Observação para a cozinha (opcional)'),{target:{value:'Sem cebolinha'}});
     fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));await screen.findByRole('alert');
-    assert.equal(document.querySelector('dialog')?.open,true);
+    assert.equal(Boolean(screen.queryByRole('dialog',{name:'Revise seu pedido'})),true);
     fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));await screen.findByText('Pedido #41');
     const orderCalls=calls.filter(call=>call.url.endsWith('/orders'));
     assert.equal(orderCalls.length,2);assert.deepEqual(orderCalls[1].body.items[0],{productId:7,quantity:1,options:[{group:'Tamanho',value:'Grande'}],note:'Sem cebolinha'});

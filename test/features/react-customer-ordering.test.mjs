@@ -49,7 +49,7 @@ test('cliente adiciona item, consulta estimativa e envia pedido na experiência 
     await screen.findByText('1 item no pedido');
     await waitFor(()=>assert.ok(calls.some(call=>call.url.endsWith('/estimate'))));
     fireEvent.click(screen.getByRole('button',{name:'Revisar e enviar'}));
-    await waitFor(()=>assert.equal(document.querySelector('dialog')?.open,true));
+    await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Revise seu pedido'})),true));
     fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));
     await screen.findByText('Pedido #41');
     const orderCall=calls.find(call=>call.url.endsWith('/orders'));

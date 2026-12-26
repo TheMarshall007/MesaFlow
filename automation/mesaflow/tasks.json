@@ -1,0 +1,364 @@
+[
+  {
+    "id": "PARITY-AUDIT",
+    "title": "Mapear paridade do legado e React",
+    "priority": 1,
+    "dependsOn": [],
+    "criteria": [
+      "Usar o legado no commit 1554152e62a2b947ebb996e75dbf8565ae00fd8f e os arquivos public/ atuais como referência.",
+      "Criar matriz por rota, permissão, estado e interação com diferenças comprovadas e evidências. Preparar forma local de abrir o legado e React com banco de demonstração isolado, sem alterar rotas de produção.",
+      "Capturar referências desktop 1440x900 e móvel 390x844 quando navegador estiver disponível. Registrar bloqueios e lacunas de comparação.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-LANDING",
+    "title": "Verificar e corrigir a landing ilustrada",
+    "priority": 1,
+    "dependsOn": [
+      "PARITY-AUDIT"
+    ],
+    "criteria": [
+      "Comparar public/landing/ e public/styles.css com RestaurantLandingPage, LandingStory e landing.css.",
+      "Reproduzir cenas, camadas, animações, estilos de arte, demonstração no celular e ações de catálogo e QR.",
+      "Comparar capturas desktop e móvel e testar navegação e preferência por movimento reduzido. Registrar evidências em docs/migration-parity/."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-landing-page.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-ROUTES",
+    "title": "Corrigir navegação e entradas de acesso",
+    "priority": 2,
+    "dependsOn": [
+      "PARITY-LANDING"
+    ],
+    "criteria": [
+      "Comparar public/app.js e src/server.mjs com resolve-portal.js e App.jsx.",
+      "Preservar links antigos por query, rotas de mesa fixa, cartão, comanda, equipe, gestão e convite. Testar slug e tokens codificados e acesso direto.",
+      "Cobrir fallback e permissões com testes de regressão.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs",
+          "test/features/navigation-routes.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-CUSTOMER",
+    "title": "Replicar cardápio e pedidos do cliente",
+    "priority": 3,
+    "dependsOn": [
+      "PARITY-ROUTES"
+    ],
+    "criteria": [
+      "Comparar public/features/menu/customer-ordering.js, public/components/product-card.js e public/styles.css com React.",
+      "Reproduzir cartões, imagens, opções, notas, carrinho, quantidades, preços, benefícios de festival, revisão e envio com estados de erro.",
+      "Validar eventos em tempo real, chamado e preservação do carrinho durante atualizações. Comparar capturas desktop e móvel.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-customer-ordering.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-QR",
+    "title": "Replicar entrada por QR e leitura de cartões",
+    "priority": 4,
+    "dependsOn": [
+      "PARITY-CUSTOMER"
+    ],
+    "criteria": [
+      "Comparar public/app.js e public/landing/smartphone-demo.js com QrEntryPage e QrScannerDialog.",
+      "Validar QR fixo e físico, token inválido, câmera indisponível, leitura por foto e redirecionamento para comanda correta.",
+      "Testar estados de erro e fluxo de acesso sem expor tokens em logs.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-SHELL",
+    "title": "Replicar estrutura visual e acesso da equipe",
+    "priority": 5,
+    "dependsOn": [
+      "PARITY-QR"
+    ],
+    "criteria": [
+      "Comparar cabeçalho, navegação, login, estados de acesso e permissões em public/app.js e public/features/team/view.js.",
+      "Reproduzir layout, espaçamentos, cores da marca, foco, navegação móvel e estados ativos do legado.",
+      "Testar perfis e áreas permitidas, inclusive acesso negado e sessão expirada.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-TABLES",
+    "title": "Replicar mesas e ciclo de comandas",
+    "priority": 6,
+    "dependsOn": [
+      "PARITY-SHELL"
+    ],
+    "criteria": [
+      "Comparar public/features/tabs/view.js e diálogos de public/app.js com TableOperationsPage.",
+      "Replicar abertura, cartões físicos, QR, consulta do histórico, reabertura, transferência e cobrança conjunta conforme permissões.",
+      "Testar fechamento com pedidos pendentes, revisão e confirmação. Comparar estados vazios, erro e sucesso.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-SERVICE",
+    "title": "Replicar atendimento e lançamento de pedidos",
+    "priority": 7,
+    "dependsOn": [
+      "PARITY-TABLES"
+    ],
+    "criteria": [
+      "Comparar public/features/service/views.js e lançador em public/app.js com visão geral, chamados e StaffOrderComposerDialog.",
+      "Replicar chegadas, datas, chamados ativos e concluídos, assumir e concluir, e lançamento com opções.",
+      "Validar permissões e atualização sem perder formulários. Comparar layout e ações com legado.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-KITCHEN",
+    "title": "Replicar cozinha, kanban e agrupamentos",
+    "priority": 8,
+    "dependsOn": [
+      "PARITY-SERVICE"
+    ],
+    "criteria": [
+      "Comparar public/features/kitchen/index.js, batching.js, timer.js e kitchen.css com React.",
+      "Replicar colunas, cartões, ações por estado, lotes parciais, timers e recomendações com relógio do servidor.",
+      "Validar ordenação, transições e permissões em testes direcionados; comparar capturas nos dois tamanhos.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-kitchen-page.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-PRODUCTS",
+    "title": "Replicar catálogo e editor de produtos",
+    "priority": 9,
+    "dependsOn": [
+      "PARITY-KITCHEN"
+    ],
+    "criteria": [
+      "Comparar public/features/menu/staff-view.js e editor.js com catálogo e ProductEditorDialog.",
+      "Replicar cards, disponibilidade, fotos, categorias, opções e elegibilidade de festival, com modais e validação.",
+      "Testar criação, edição, upload e falhas usando dados isolados.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-PROMOS",
+    "title": "Replicar promoções e seletor de produtos",
+    "priority": 10,
+    "dependsOn": [
+      "PARITY-PRODUCTS"
+    ],
+    "criteria": [
+      "Comparar public/features/menu/editor.js e staff-view.js com PromotionEditorDialog e gestão React.",
+      "Replicar busca e seleção de produtos, preço especial, benefício por pessoa, datas, dias e horários, pausa e reativação.",
+      "Validar regras e apresentação de descontos com testes do editor e fluxo de gestão.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-TEAM",
+    "title": "Replicar gestão de equipe e permissões",
+    "priority": 11,
+    "dependsOn": [
+      "PARITY-PROMOS"
+    ],
+    "criteria": [
+      "Comparar public/features/team/view.js, team.css e public/app.js com TeamManagementPage e StaffEditorDialog.",
+      "Replicar busca, cargos, permissões extras, convites, QR, revogação e ativação por dispositivo.",
+      "Testar cargos protegidos e permissões efetivas, convites inválidos e estados de erro.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-SETTINGS",
+    "title": "Replicar configurações da casa",
+    "priority": 12,
+    "dependsOn": [
+      "PARITY-TEAM"
+    ],
+    "criteria": [
+      "Comparar public/features/settings/view.js e controles de cozinha com RestaurantSettingsPage.",
+      "Replicar marca, regras QR gerais e por mesa, cartões físicos e agrupamento de cozinha.",
+      "Validar persistência, confirmação de ações e mensagens com testes de interação.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "PARITY-VISUAL",
+    "title": "Finalizar revisão visual e funcional de paridade",
+    "priority": 13,
+    "dependsOn": [
+      "PARITY-SETTINGS"
+    ],
+    "criteria": [
+      "Revisar matriz e diferenças pendentes de todas as tarefas com dados equivalentes.",
+      "Comparar legado e React em desktop e móvel incluindo tipografia, cores, espaçamento, imagens, modais, rolagem e estados interativos.",
+      "Registrar evidências e diferenças residuais. Adicionar testes de regressão para divergências corrigidas e sinalizar qualquer comparação visual não realizada.",
+      "Consultar docs/migration-parity/ quando existir. Preservar regras e APIs existentes; adicionar testes específicos da tarefa para divergências corrigidas."
+    ],
+    "paths": [
+      "."
+    ],
+    "tests": [
+      {
+        "command": "node",
+        "args": [
+          "--test",
+          "test/features/react-portal.test.mjs"
+        ]
+      }
+    ]
+  }
+]

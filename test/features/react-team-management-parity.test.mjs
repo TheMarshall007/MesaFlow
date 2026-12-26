@@ -8,11 +8,13 @@ import {effectiveStaffPermissions,extraPermissionsForRole,normalizeTeamSearch} f
 const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'http://127.0.0.1:5173/r/koi-sushi/gestao?ui=react'});
 globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.Node=dom.window.Node;globalThis.FormData=dom.window.FormData;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:dom.window.navigator});
-const {render,screen,fireEvent,cleanup,waitFor}=await import('@testing-library/react');
+const {render:baseRender,screen,fireEvent,cleanup,waitFor}=await import('@testing-library/react');
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 const {default:TeamManagementPage}=await vite.ssrLoadModule('/src/pages/team/TeamManagementPage.jsx');
 const {default:StaffEditorDialog}=await vite.ssrLoadModule('/src/components/team/StaffEditorDialog.jsx');
 const {default:InviteActivationPage}=await vite.ssrLoadModule('/src/pages/team/InviteActivationPage.jsx');
+const {ModalProvider}=await vite.ssrLoadModule('/src/components/ui/ModalProvider.jsx');
+const render=element=>baseRender(React.createElement(ModalProvider,null,element));
 await vite.close();
 
 const data={currentUser:{id:1},permissionCatalog:{viewOrders:'Ver pedidos',manageTeam:'Gerenciar equipe'},staff:[

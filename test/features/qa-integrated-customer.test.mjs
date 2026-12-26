@@ -65,7 +65,7 @@ test('jornada integrada do cliente: QR, estimativa, envio, SSE e recarga sem dup
       await waitFor(()=>assert.match(document.querySelector('.cart-bar span')?.textContent||'',/R\$/));
       assert.match(document.querySelector('.cart-bar span').textContent,/32,90/);
       fireEvent.click(screen.getByRole('button',{name:'Revisar e enviar'}));
-      await waitFor(()=>assert.equal(document.querySelector('dialog')?.open,true));
+      await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Revise seu pedido'})),true));
       fireEvent.change(screen.getByPlaceholderText('Observação para a cozinha (opcional)'),{target:{value:'Sem cebolinha'}});
       fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));
       await screen.findByText(/Pedido #\d+/);

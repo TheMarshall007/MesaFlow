@@ -7,9 +7,11 @@ import {createServer} from 'vite';
 const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'http://127.0.0.1:5173/r/koi-sushi/equipe?ui=react'});
 globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.Node=dom.window.Node;globalThis.FormData=dom.window.FormData;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:dom.window.navigator});
-const {render,screen,fireEvent,waitFor,cleanup,within}=await import('@testing-library/react');
+const {render:baseRender,screen,fireEvent,waitFor,cleanup,within}=await import('@testing-library/react');
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 const {default:TableOperationsPage}=await vite.ssrLoadModule('/src/pages/tabs/TableOperationsPage.jsx');
+const {ModalProvider}=await vite.ssrLoadModule('/src/components/ui/ModalProvider.jsx');
+const render=element=>baseRender(React.createElement(ModalProvider,null,element));
 await vite.close();
 
 const tab={id:1,table_id:1,table_number:1,code:'KOI-001',label:'Janela',status:'closed',customer_token:'customer-1',opened_at:'2026-12-25 12:00:00',closed_at:'2026-12-25 13:00:00',festival_guests:2};

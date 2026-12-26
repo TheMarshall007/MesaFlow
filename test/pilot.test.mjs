@@ -96,56 +96,12 @@ test('landing pública mantém o cardápio público e usa a entrada React',async
   assert.equal((await request('/api/public/restaurante-inexistente/landing')).response.status,404);
 });
 
-test('landing fixes a coherent cast across eight combinations and falls back per role',async()=>{
-  const {landingCharacterCatalogue,landingCharacterCatalogues,landingCharacterAssetFilesByStyle,landingCastRoles,characterAsset}=await import('../public/landing/character-assets.js');
-  const {LANDING_ART_STYLE,landingArtStyles}=await import('../public/landing/art-style.js');
-  const {characterCastCombinations,characterCastKey,chooseCharacterCast,resolveLandingCharacterCast}=await import('../public/landing/character-cast.js');
-  const {renderLandingStory}=await import('../public/landing/narrative-story.js');assert.match(renderLandingStory(),/data-art-style="stylized-3d"/);
-  const combinations=characterCastCombinations();assert.equal(combinations.length,8);assert.deepEqual(landingCastRoles,['customer','waiter','chef']);
-  assert.equal(LANDING_ART_STYLE,'stylized-3d');assert.deepEqual(Object.keys(landingArtStyles).sort(),['semi-realistic','stylized-3d']);
-  for(const style of Object.keys(landingArtStyles)){
-    assert.equal(characterCastCombinations(landingCastRoles,style).length,8);
-    for(const asset of landingCharacterAssetFilesByStyle[style]){assert.ok(asset.src.startsWith(`/images/landing/${style}/`));const response=await fetch(base+asset.src);assert.equal(response.status,200,`asset ausente: ${asset.src}`);assert.match(response.headers.get('content-type'),/image\/webp/);}
-    for(const cast of characterCastCombinations(landingCastRoles,style)){
-      const story=renderLandingStory({cast,artStyle:style});assert.match(story,new RegExp(`data-art-style="${style}"`));
-      for(const role of landingCastRoles)for(const action of landingCharacterCatalogues[style][role].actions){const asset=characterAsset(cast,role,action,style);assert.ok(story.includes(asset.src),`${style}/${role}/${cast[role]}/${action} ausente`);assert.ok(asset.src.startsWith(`/images/landing/${style}/`));}
-      assert.ok(!story.includes(`/images/landing/${style==='stylized-3d'?'semi-realistic':'stylized-3d'}/`),`misturou estilo ${style}`);
-    }
-  }
-  for(const cast of combinations){
-    const story=renderLandingStory({qrMode:'table',hasFestival:false,cast});
-    for(const role of landingCastRoles){
-      for(const action of landingCharacterCatalogue[role].actions){const asset=characterAsset(cast,role,action);assert.ok(story.includes(asset.src),`${role}/${cast[role]}/${action} absent`);}
-      for(const [variant,actions] of Object.entries(landingCharacterCatalogue[role].variants))if(variant!==cast[role])for(const [action,asset] of Object.entries(actions)){const serviceColleague=role==='waiter'&&action==='carryingTray';if(!serviceColleague)assert.ok(!story.includes(asset.src),`mixed variant: ${role}/${variant}`);}
-    }
-  }
-  for(const cast of combinations){const next=chooseCharacterCast({previousKey:characterCastKey(cast),random:()=>0});assert.notEqual(characterCastKey(next),characterCastKey(cast));}
-  const loaded=[],noFallback=await resolveLandingCharacterCast({restaurantSlug:'koi-sushi',storage:{getItem:()=>null,setItem(){}},random:()=>.5,loadAsset:async src=>loaded.push(src)});
-  assert.deepEqual(new Set(loaded),new Set(landingCastRoles.flatMap(role=>Object.values(landingCharacterCatalogue[role].variants[noFallback[role]]).map(asset=>asset.src))));
-  const saved=new Map(),storage={getItem:key=>saved.get(key)||null,setItem:(key,value)=>saved.set(key,value)};let failedSrc='';
-  const resolved=await resolveLandingCharacterCast({restaurantSlug:'koi-sushi',storage,random:()=>0,loadAsset:async src=>{if(src.includes('customer-raised-hand.webp')&&!src.includes('-v02.webp')){failedSrc=src;throw new Error('simulated unavailable asset');}}});
-  assert.equal(resolved.customer,'v02');assert.equal(resolved.waiter,'v01');assert.equal(resolved.chef,'v01');assert.ok(failedSrc);assert.equal(saved.size,1);assert.equal(saved.get('mesaflow:landing-cast:v1:koi-sushi'),characterCastKey(resolved));
-  const fallbackStory=renderLandingStory({cast:resolved});for(const asset of Object.values(landingCharacterCatalogue.customer.variants.v02))assert.ok(fallbackStory.includes(asset.src));for(const asset of Object.values(landingCharacterCatalogue.customer.variants.v01))assert.ok(!fallbackStory.includes(asset.src));
-});
-
 test('customer, team and management routes load directly; old QR links redirect',async()=>{
   const staffState=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),cleanTab=staffState.data.tabs.find(tab=>tab.code==='KOI-101');
   for(const path of [`/r/koi-sushi/mesa/${cleanTab.customer_token}`,`/r/koi-sushi/mesa-fixa/${staffState.data.tables[0].table_token}`,'/r/koi-sushi/equipe','/r/koi-sushi/gestao']){
     const response=await fetch(base+path);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/text\/html/);assert.match(await response.text(),/react\/assets\/index-[\w-]+\.js/);
   }
-  const old=await fetch(`${base}/?restaurant=koi-sushi&tab=KOI-101`,{redirect:'manual'});assert.equal(old.status,302);assert.equal(old.headers.get('location'),'/');
-});
-
-test('texto do carrinho explica cortesias e conserva caracteres UTF-8',async()=>{
-  const source=await readFile(new URL('../public/features/menu/customer-ordering.js',import.meta.url),'utf8'),app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(source,/data-promotion-note/);assert.match(source,/note-input/);assert.match(source,/send-order/);assert.match(app,/CONFIRME A A/);
-  assert.doesNotMatch(source,/A A\?\?O|Observa\?\?|Sem op\?\?es|pedido \? cozinha|ser\? removido/);
-});
-
-test('tema usa contraste dourado e aplica a cor nos portais sem verde',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),customer=await readFile(new URL('../public/features/menu/customer-ordering.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),settings=await readFile(new URL('../public/features/settings/view.js',import.meta.url),'utf8');
-  assert.match(app,/function applyBrandTheme/);assert.match(customer,/applyBrandTheme\(customer\.restaurant\)/);assert.match(app,/applyBrandTheme\(data\.restaurant\)/);assert.match(settings,/A cor de destaque se aplica/);
-  assert.match(css,/button\.primary\{[^}]*color:#fff/);assert.match(css,/--gold-deep:/);assert.match(css,/color-mix\(in srgb,var\(--gold\)/);assert.doesNotMatch(css,/--green|var\(--green\)|#91c6a0/i);
+  const old=await fetch(`${base}/?restaurant=koi-sushi&tab=KOI-101`,{redirect:'manual'});assert.equal(old.status,302);assert.equal(old.headers.get('location'),'/r/koi-sushi/mesa/KOI-101');
 });
 
 test('staff state and actions follow role permissions',async()=>{
@@ -157,23 +113,6 @@ test('staff state and actions follow role permissions',async()=>{
   const newOrder=kitchen.data.orders.find(order=>order.status==='new');assert.ok(newOrder);
   const skipped=await request(`/api/restaurants/koi-sushi/staff/orders/${newOrder.id}`,{method:'PATCH',cookie:kitchenCookie,body:{status:'ready'}});assert.equal(skipped.response.status,403);
   const forbidden=await request('/api/restaurants/koi-sushi/staff/products',{method:'POST',cookie:serverCookie,body:{name:'Blocked'}});assert.equal(forbidden.response.status,403);
-});
-
-test('MESA-026 equipe configura permissões por modal e oferece busca de funcionários',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),team=await readFile(new URL('../public/features/team/view.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),teamCss=await readFile(new URL('../public/features/team/team.css',import.meta.url),'utf8');
-  assert.match(app,/data-staff-configure/);assert.match(app,/data-team-search-input/);assert.match(app,/data-team-empty/);assert.match(team,/function normalizeTeamSearch/);assert.match(app,/function showStaffPermissionsEditor/);assert.match(app,/data-staff-permission-form/);assert.match(app,/data-staff-permission-close/);assert.match(app,/member\.id===data\.currentUser\.id/);assert.match(team,/data-team-search="\$\{esc\(search\)\}"/);
-  assert.doesNotMatch(app,/class="staff-permission-editor"/);assert.match(teamCss,/\.staff-member\[hidden\]\{display:none\}/);assert.match(teamCss,/\.staff-permissions-dialog/);
-  assert.match(app,/data-staff-add/);assert.match(app,/function showStaffCreateDialog/);assert.match(app,/data-staff-create-form/);assert.doesNotMatch(app,/id="team-form"/);assert.match(teamCss,/\.staff-permission-dialog,\.staff-create-dialog\{max-width:720px\}/);assert.match(teamCss,/\.staff-permissions-dialog \.permission-grid\{grid-template-columns:repeat\(2/);assert.match(teamCss,/\.staff-create-dialog/);
-});
-
-test('MESA-027 criação e edição de promoção usam modal com campos condicionais e dias claros',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),editor=await readFile(new URL('../public/features/menu/editor.js',import.meta.url),'utf8'),menuUi=app+editor,css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),menuRoutes=await readFile(new URL('../src/features/menu/staff-routes.mjs',import.meta.url),'utf8');
-  assert.match(menuUi,/data-promo-add/);assert.match(menuUi,/function showPromotionEditor/);assert.match(menuUi,/function showPromotionProductPicker/);assert.match(menuUi,/data-promotion-form/);assert.match(menuUi,/data-promotion-benefit/);assert.match(menuUi,/data-promotion-discount/);assert.match(menuUi,/data-promotion-product-add/);assert.match(menuUi,/data-promotion-product-remove/);assert.match(menuUi,/data-promotion-picker-search/);assert.match(menuUi,/festival_eligible/);assert.match(menuUi,/name="startsOn" type="date"[^>]*required/);assert.match(menuUi,/name="endsOn" type="date"/);assert.match(menuUi,/name="days" value="\$\{index\}"/);assert.match(menuUi,/productIds=\[\.\.\.selectedProducts\]/);assert.doesNotMatch(menuUi,/Dias \(separe por vírgula/);assert.match(menuRoutes,/festival_eligible=1/);assert.match(css,/\.promotion-editor-dialog/);assert.match(css,/\.promotion-days-grid/);assert.match(css,/\.promotion-selected-product/);assert.match(css,/\.promotion-product-picker-dialog/);
-});
-
-test('MESA-029 criação e edição de produto usam o mesmo modal do catálogo',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),editor=await readFile(new URL('../public/features/menu/editor.js',import.meta.url),'utf8'),menuUi=app+editor,css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(menuUi,/data-product-add/);assert.match(menuUi,/data-product-edit/);assert.match(editor,/function showProductEditor\(data,productId=null\)/);assert.match(menuUi,/data-product-form/);assert.match(menuUi,/method:product\?'PATCH':'POST'/);assert.match(menuUi,/data-product-close/);assert.match(menuUi,/name="image" type="file"/);assert.doesNotMatch(menuUi,/id="product-form"/);assert.doesNotMatch(menuUi,/data-product-image/);assert.match(css,/\.product-editor-dialog \.dialog-card/);
 });
 
 test('demo reset restores reserved tabs without changing the clean tab',async()=>{
@@ -343,37 +282,10 @@ test('cliente recebe estado do chamado e SSE ate a conclusao da equipe',async()=
   }finally{await reader.cancel();}
 });
 
-test('botao do chamado anima estados ativo e enviado com suporte a movimento reduzido',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/syncCustomerCall/);assert.match(app,/call_changed/);assert.match(app,/Chamado enviado/);
-  assert.match(css,/@keyframes call-pulse/);assert.match(css,/prefers-reduced-motion:reduce/);
-});
-
 test('chamado aparece na fila e pode ser assumido pela equipe',async()=>{
   const opened=await request(await publicTabPath('KOI-101','/calls'),{method:'POST',body:{message:'Tirar uma dúvida'}});assert.equal(opened.response.status,201);
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.ok(state.data.calls.some(c=>c.id===opened.data.id));
   const claimed=await request(`/api/restaurants/koi-sushi/staff/calls/${opened.data.id}/claim`,{method:'PATCH',cookie:managerCookie});assert.equal(claimed.response.status,200);
-});
-
-test('cartao de chamado oferece lancamento e consulta da comanda vinculada',async()=>{
-  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),product=state.data.products.find(p=>p.kind==='menu');
-  const tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:8,label:'Atalho no chamado'}});
-  const order=await request(await publicTabPath(tab.data.code,'/orders'),{method:'POST',body:{items:[{productId:product.id,quantity:2,note:'Sem cebolinha'}]}});assert.equal(order.response.status,201);
-  const opened=await request(await publicTabPath(tab.data.code,'/calls'),{method:'POST',body:{message:'Adicionar outro item'}});assert.equal(opened.response.status,201);
-  const staff=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),call=staff.data.calls.find(item=>item.id===opened.data.id);
-  assert.equal(call.tab_id,tab.data.id);assert.ok(staff.data.orders.some(item=>item.tab_code===tab.data.code&&item.items.some(line=>line.productId===product.id)));
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),service=await readFile(new URL('../public/features/service/views.js',import.meta.url),'utf8');
-  assert.match(service,/c\.status==='claimed'&&tab\?\.status==='open'&&data\.currentUser\.permissions\.placeOrders\?`<button class="button small" data-call-order=/);assert.match(service,/data-call-tab="\$\{c\.tab_id\}"/);assert.match(app,/function showCallTab\(/);assert.match(app,/showStaffOrder\(d,Number\(b\.dataset\.callOrder\)\)/);
-});
-
-test('cozinha atualiza estados e lancamento por atendente usa categorias e busca',async()=>{
-  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),product=state.data.products.find(item=>item.kind==='menu'),tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:7,label:'Fluxo cozinha'}});
-  const placed=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:tab.data.id,items:[{productId:product.id,quantity:1}]}});assert.equal(placed.response.status,201);
-  const initialKitchenState=await request('/api/restaurants/koi-sushi/staff/state',{cookie:kitchenCookie}),initialOrder=initialKitchenState.data.orders.find(order=>order.id===placed.data.orderId);assert.ok(initialOrder?.updated_at);assert.ok(Number.isFinite(Date.parse(initialKitchenState.response.headers.get('date'))));
-  const timerDb=new DatabaseSync(join(temp,'test.sqlite'));
-  try{for(const status of ['preparing','ready']){timerDb.prepare('UPDATE orders SET updated_at=? WHERE id=?').run('2000-01-01 00:00:00',placed.data.orderId);const update=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status}});assert.equal(update.response.status,200);const currentOrder=timerDb.prepare('SELECT status,updated_at FROM orders WHERE id=?').get(placed.data.orderId);assert.equal(currentOrder?.status,status);assert.notEqual(currentOrder?.updated_at,'2000-01-01 00:00:00');}timerDb.prepare('UPDATE orders SET updated_at=? WHERE id=?').run('2000-01-01 00:00:00',placed.data.orderId);const delivered=await request(`/api/restaurants/koi-sushi/staff/orders/${placed.data.orderId}`,{method:'PATCH',cookie:managerCookie,body:{status:'served'}});assert.equal(delivered.response.status,200);const currentOrder=timerDb.prepare('SELECT status,updated_at FROM orders WHERE id=?').get(placed.data.orderId);assert.equal(currentOrder?.status,'served');assert.notEqual(currentOrder?.updated_at,'2000-01-01 00:00:00');}finally{timerDb.close();}
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),kitchen=await readFile(new URL('../public/features/kitchen/index.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),kitchenCss=await readFile(new URL('../public/features/kitchen/kitchen.css',import.meta.url),'utf8');
-  assert.match(kitchen,/function renderKitchen\(d\)[\s\S]*?bindStaff\(d\)/);assert.match(kitchen,/data-kitchen-state-start/);assert.match(app,/response\.headers\.get\('date'\)/);assert.match(kitchen,/startKitchenElapsedTimer\(\)/);assert.match(app,/createKitchenFeature/);assert.match(app,/data-order-search/);assert.match(app,/data-categories-toggle="open"/);assert.match(app,/data-categories-toggle="close"/);assert.match(app,/data-order-category/);assert.match(kitchenCss,/\.kitchen-order-elapsed/);assert.match(css,/\.staff-order-category/);assert.match(css,/\.call-button\.is-active\{box-shadow:/);
 });
 
 test('recomendacao de agrupamento da cozinha passa pela fila da gerencia',async()=>{
@@ -385,35 +297,6 @@ test('recomendacao de agrupamento da cozinha passa pela fila da gerencia',async(
   assert.equal(pending.requestedEnabled,true);assert.equal(pending.reason,'A base permite preparar varias unidades juntas.');
   assert.equal((await request(`/api/restaurants/koi-sushi/staff/kitchen-grouping/recommendations/${proposed.data.id}`,{method:'PATCH',cookie:managerCookie,body:{decision:'approved'}})).response.status,200);
   assert.ok((await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data.kitchenGrouping.eligibleProductIds.includes(product.id));
-});
-
-test('MESA-042 separa confirmar entrega de avancar preparo e protege API/fechamento',async()=>{
-  const managerState=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data,server=await request('/api/restaurants/koi-sushi/staff/state',{cookie:staffCookies.get('garcom')}),kitchen=await request('/api/restaurants/koi-sushi/staff/state',{cookie:kitchenCookie});
-  assert.equal(server.data.currentUser.permissions.markOrdersServed,true);assert.equal(kitchen.data.currentUser.permissions.markOrdersServed,false);assert.equal(managerState.currentUser.permissions.markOrdersServed,true);
-  const product=managerState.products.find(item=>item.kind==='menu'),tab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:7,label:'MESA-042 entrega'}}),placed=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:tab.data.id,items:[{productId:product.id,quantity:1}]}}),orderId=placed.data.orderId;
-  assert.equal((await request(`/api/restaurants/koi-sushi/staff/orders/${orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status:'preparing'}})).response.status,200);assert.equal((await request(`/api/restaurants/koi-sushi/staff/orders/${orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status:'ready'}})).response.status,200);assert.equal((await request(`/api/restaurants/koi-sushi/staff/orders/${orderId}`,{method:'PATCH',cookie:kitchenCookie,body:{status:'served'}})).response.status,403);
-  assert.equal((await request(`/api/restaurants/koi-sushi/staff/orders/${orderId}`,{method:'PATCH',cookie:staffCookies.get('garcom'),body:{status:'served'}})).response.status,200);
-  const broad=await createStaff('mesa042-broad','MESA-042 edição ampla','kitchen'),kitchenRole=managerState.roles.find(role=>role.role_key==='kitchen');assert.equal((await request(`/api/restaurants/koi-sushi/staff/users/${broad.id}`,{method:'PATCH',cookie:managerCookie,body:{roleId:kitchenRole.id,additionalPermissions:['updateOrderStatus']}})).response.status,200);const broadCookie=staffCookies.get('mesa042-broad'),secondTab=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:6,label:'MESA-042 grant amplo'}}),secondOrder=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:secondTab.data.id,items:[{productId:product.id,quantity:1}]}});assert.equal((await request(`/api/restaurants/koi-sushi/staff/orders/${secondOrder.data.orderId}`,{method:'PATCH',cookie:broadCookie,body:{status:'served'}})).response.status,403);
-  const cashier=await createStaff('mesa042-cashier','MESA-042 fechamento','cashier'),cashierCookie=staffCookies.get('mesa042-cashier'),closeDenied=await request('/api/restaurants/koi-sushi/staff/tab-pending',{method:'POST',cookie:cashierCookie,body:{tabId:secondTab.data.id,orderId:secondOrder.data.orderId,action:'served'}});assert.equal(closeDenied.response.status,403);assert.equal((await request('/api/restaurants/koi-sushi/staff/tab-pending',{method:'POST',cookie:cashierCookie,body:{tabId:secondTab.data.id,orderId:secondOrder.data.orderId,action:'keep'}})).response.status,200);
-  const cashierState=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data,managedCashier=cashierState.staff.find(member=>member.username==='mesa042-cashier'),cashierRole=cashierState.roles.find(role=>role.role_key==='cashier');assert.equal((await request(`/api/restaurants/koi-sushi/staff/users/${managedCashier.id}`,{method:'PATCH',cookie:managerCookie,body:{roleId:cashierRole.id,additionalPermissions:['markOrdersServed']}})).response.status,200);assert.equal((await request('/api/restaurants/koi-sushi/staff/tab-pending',{method:'POST',cookie:cashierCookie,body:{tabId:secondTab.data.id,orderId:secondOrder.data.orderId,action:'served'}})).response.status,200);
-  const kitchenSource=await readFile(new URL('../public/features/kitchen/index.js',import.meta.url),'utf8'),app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),dbSource=await readFile(new URL('../src/db.mjs',import.meta.url),'utf8'),serverSource=await readFile(new URL('../src/server.mjs',import.meta.url),'utf8');assert.match(dbSource,/markOrdersServed:'Confirmar entrega de pedidos'/);assert.match(kitchenSource,/order\.status==='ready'&&permissions\.markOrdersServed/);assert.match(app,/canMarkServed\?`<button[^`]*data-review-action="served"/);assert.match(serverSource,/input\.status==='served'&&!can\(user,'markOrdersServed'\)/);assert.match(serverSource,/action==='served'&&!can\(user,'markOrdersServed'\)/);
-});
-
-test('historico gerencial preserva comandas separadas, horarios e consulta por mesa',async()=>{
-  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie}),products=state.data.products.filter(item=>item.kind==='menu'),first=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:6,label:'Primeiro atendimento'}}),second=await request('/api/restaurants/koi-sushi/staff/tabs',{method:'POST',cookie:managerCookie,body:{tableId:6,label:'Segundo atendimento'}});
-  const firstOrder=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:first.data.id,items:[{productId:products[0].id,quantity:1}]}}),secondOrder=await request('/api/restaurants/koi-sushi/staff/orders',{method:'POST',cookie:managerCookie,body:{tabId:second.data.id,items:[{productId:products[1].id,quantity:2}]}});
-  assert.equal(firstOrder.response.status,201);assert.equal(secondOrder.response.status,201);
-  await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:first.data.id,status:'closed'}});
-  let updated=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});const closed=updated.data.tabs.find(item=>item.id===first.data.id),open=updated.data.tabs.find(item=>item.id===second.data.id);
-  assert.ok(closed.opened_at);assert.ok(closed.closed_at);assert.equal(open.closed_at,null);assert.notEqual(first.data.id,second.data.id);
-  assert.ok(updated.data.orders.find(item=>item.id===firstOrder.data.orderId).items.some(item=>item.productId===products[0].id));assert.ok(updated.data.orders.find(item=>item.id===secondOrder.data.orderId).items.some(item=>item.productId===products[1].id));
-  await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:first.data.id,status:'open'}});updated=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});assert.ok(updated.data.tabs.find(item=>item.id===first.data.id).closed_at);
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');assert.match(app,/data-tab-search/);assert.match(app,/data-tab-details/);assert.match(app,/function showCallTab\(data,tabId\)/);assert.match(app,/fmtDateTime\(tab\.opened_at\)/);assert.match(app,/Último encerramento/);
-});
-
-test('compositor do garcom usa controles de unidade e revisao com estimativa antes do envio',async()=>{
-  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
-  assert.match(app,/data-add-config/);assert.match(app,/Adicionar ao pedido/);assert.match(app,/data-order-search=.*product\.name\+' '\+group\.name/);assert.match(app,/terms\.every\(term=>text\.includes\(term\)\)/);assert.match(app,/normalize\('NFD'\)/);assert.match(app,/data-cart-step="-1"/);assert.match(app,/data-cart-step="1"/);assert.match(app,/data-order-summary/);assert.match(app,/data-order-total/);assert.match(app,/data-send-order disabled/);assert.match(app,/\/estimate/);assert.match(css,/\.staff-order-stepper/);assert.match(css,/max-height:calc\(100dvh - 28px\)/);
 });
 
 test('pedido de garcom preserva o mesmo produto em configuracoes diferentes',async()=>{
@@ -434,24 +317,6 @@ test('MESA-021 protege fechamento, transferência, caixa e resumo conjunto',asyn
 });
 
 
-test('MESA-020 alterna modelos de QR, cria cartoes estaveis e atribui varios a mesa',async()=>{
-  let state=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data;
-  for(const tab of state.tabs.filter(item=>item.status==='open'))await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:tab.id,status:'closed'}});
-  const switched=await request('/api/restaurants/koi-sushi/staff/qr-settings',{method:'PATCH',cookie:managerCookie,body:{qrMode:'cards'}});assert.equal(switched.response.status,200);
-  const deniedTable=await request('/api/public/koi-sushi/table/'+state.tables[0].table_token);assert.equal(deniedTable.response.status,409);
-  const created=await request('/api/restaurants/koi-sushi/staff/cards',{method:'POST',cookie:managerCookie,body:{count:2,prefix:'Cartao'}});assert.equal(created.response.status,201);assert.equal(created.data.count,2);
-  state=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data;const cards=state.cards.filter(card=>created.data.ids.includes(card.id));assert.equal(cards.length,2);assert.ok(cards.every(card=>!('token'in card)));
-  const tokenFor=async card=>{const response=await fetch(base+`/api/restaurants/koi-sushi/staff/cards/${card.id}/qr.svg`,{headers:{cookie:managerCookie}});assert.equal(response.status,200);const target=response.headers.get('x-qr-target');assert.ok(target);return new URL(target).pathname.match(/cartao\/([^/]+)$/)[1];};
-  const tokens=await Promise.all(cards.map(tokenFor));assert.notEqual(tokens[0],tokens[1]);const empty=await request(`/api/public/koi-sushi/card/${tokens[0]}`);assert.deepEqual(empty.data,{state:'unassigned'});const cardPage=await fetch(base+`/r/koi-sushi/cartao/${tokens[0]}`);assert.equal(cardPage.status,200);const resolved=await request('/api/restaurants/koi-sushi/staff/cards/resolve',{method:'POST',cookie:managerCookie,body:{token:tokens[0]}});assert.equal(resolved.response.status,200);assert.equal(resolved.data.card.id,cards[0].id);assert.equal(resolved.data.card.token,undefined);const invalidResolve=await request('/api/restaurants/koi-sushi/staff/cards/resolve',{method:'POST',cookie:managerCookie,body:{token:'invalid-token'}});assert.equal(invalidResolve.response.status,400);const kitchenResolve=await request('/api/restaurants/koi-sushi/staff/cards/resolve',{method:'POST',cookie:kitchenCookie,body:{token:tokens[0]}});assert.equal(kitchenResolve.response.status,403);
-  const garcom=await login('garcom'),serverResolve=await request('/api/restaurants/koi-sushi/staff/cards/resolve',{method:'POST',cookie:garcom,body:{token:tokens[0]}});assert.equal(serverResolve.response.status,200);const tableId=state.tables[0].id,assigned=await request('/api/restaurants/koi-sushi/staff/cards/assign',{method:'POST',cookie:garcom,body:{tableId,cardIds:created.data.ids}});assert.equal(assigned.response.status,201);assert.equal(assigned.data.tabs.length,2);assert.notEqual(assigned.data.tabs[0].id,assigned.data.tabs[1].id);
-  const scans=await Promise.all(tokens.map(token=>request(`/api/public/koi-sushi/card/${token}`)));assert.ok(scans.every(scan=>scan.response.status===200&&scan.data.state==='ready'));assert.notEqual(scans[0].data.customerToken,scans[1].data.customerToken);assert.equal((await request('/api/restaurants/koi-sushi/staff/cards/resolve',{method:'POST',cookie:managerCookie,body:{token:tokens[0]}})).response.status,409);
-  const blockedMode=await request('/api/restaurants/koi-sushi/staff/qr-settings',{method:'PATCH',cookie:managerCookie,body:{qrMode:'table'}});assert.equal(blockedMode.response.status,409);
-  for(const tab of assigned.data.tabs)await request('/api/restaurants/koi-sushi/staff/tab',{method:'PATCH',cookie:managerCookie,body:{id:tab.id,status:'closed'}});
-  const released=await request(`/api/public/koi-sushi/card/${tokens[0]}`);assert.deepEqual(released.data,{state:'unassigned'});const activeDelete=await request(`/api/restaurants/koi-sushi/staff/cards/${created.data.ids[0]}`,{method:'DELETE',cookie:managerCookie});assert.equal(activeDelete.response.status,409);const disabled=await request(`/api/restaurants/koi-sushi/staff/cards/${created.data.ids[0]}/active`,{method:'PATCH',cookie:managerCookie,body:{active:false}});assert.equal(disabled.response.status,200);const archived=await request(`/api/restaurants/koi-sushi/staff/cards/${created.data.ids[0]}`,{method:'DELETE',cookie:managerCookie});assert.equal(archived.response.status,200);assert.equal((await request(`/api/public/koi-sushi/card/${tokens[0]}`)).response.status,404);assert.equal((await fetch(base+`/api/restaurants/koi-sushi/staff/cards/${created.data.ids[0]}/qr.svg`,{headers:{cookie:managerCookie}})).status,404);
-  const inspect=new DatabaseSync(join(temp,'test.sqlite'),{readOnly:true});try{const rows=inspect.prepare('SELECT card_id,released_at,release_reason FROM physical_card_assignments ORDER BY id').all();assert.equal(rows.length,2);assert.ok(rows.every(row=>row.released_at&&row.release_reason==='tab_closed'));assert.ok(rows.some(row=>row.card_id===created.data.ids[0]));const stateAfterArchive=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data;assert.ok(!stateAfterArchive.cards.some(card=>card.id===created.data.ids[0]));const inactiveResolve=await request('/api/restaurants/koi-sushi/staff/cards/resolve',{method:'POST',cookie:managerCookie,body:{token:tokens[0]}});assert.equal(inactiveResolve.response.status,404);}finally{inspect.close();}
-  const switchedBack=await request('/api/restaurants/koi-sushi/staff/qr-settings',{method:'PATCH',cookie:managerCookie,body:{qrMode:'table'}});assert.equal(switchedBack.response.status,200);assert.equal((await request(`/api/public/koi-sushi/card/${tokens[1]}`)).response.status,409);const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),index=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8'),settings=await readFile(new URL('../public/features/settings/view.js',import.meta.url),'utf8'),tabs=await readFile(new URL('../public/features/tabs/view.js',import.meta.url),'utf8'),decoderResponse=await fetch(base+'/vendor/jsQR.js');assert.equal(decoderResponse.status,200);assert.match(await decoderResponse.text(),/webpackUniversalModuleDefinition/);assert.match(app,/function showCardPicker/);assert.match(app,/normalizeCardSearch/);assert.match(app,/data-select-cards/);assert.match(app,/BarcodeDetector/);assert.match(app,/getUserMedia/);assert.match(app,/capture="environment"/);assert.match(app,/createImageBitmap/);assert.match(app,/jsQR/);assert.match(app,/Fotografar QR do cart/);assert.match(app,/stopScanner/);assert.match(settings,/function settingsView/);assert.match(app,/\['settings','Configura/);assert.match(tabs,/data-settings-target/);assert.match(tabs,/const openTabForm=!cardMode&&permissions\.openTabs/);assert.match(app,/data-qr-add/);assert.match(app,/data-product-edit/);assert.match(app,/data-card-archive/);assert.match(settings,/settings-brand/);assert.match(index,/\/vendor\/jsQR\.js/);assert.match(css,/\.card-picker-results/);assert.match(css,/\.card-scan-preview video/);
-});
-
 test('MESA-024 separa regras QR por mesa do padrao e edita produtos existentes',async()=>{
   let state=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data,table=state.tables[0];
   if(table.qrOverride){const reset=await request('/api/restaurants/koi-sushi/staff/qr-settings',{method:'PATCH',cookie:managerCookie,body:{resetTableId:table.id}});assert.equal(reset.response.status,200);state=(await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie})).data;table=state.tables[0];}
@@ -464,4 +329,15 @@ test('MESA-024 separa regras QR por mesa do padrao e edita produtos existentes',
 
 test('leitor QR local decodifica imagem capturada sem API nativa',async()=>{
   const source=await readFile(new URL('../public/vendor/jsQR.js',import.meta.url),'utf8'),context={self:{}};vm.runInNewContext(source,context);const expected='http://192.168.15.4:4174/r/koi-sushi/cartao/test-token',png=await QRCode.toBuffer(expected),decodedImage=await sharp(png).raw().ensureAlpha().toBuffer({resolveWithObject:true}),pixels=new Uint8ClampedArray(decodedImage.data.buffer,decodedImage.data.byteOffset,decodedImage.data.byteLength);assert.equal(context.self.jsQR(pixels,decodedImage.info.width,decodedImage.info.height)?.data,expected);
+});
+
+
+test('login reconhece o navegador cadastrado e rejeita nome de dispositivo como prova',async()=>{
+  const loginPath='/api/restaurants/koi-sushi/login';
+  const denied=await request(loginPath,{method:'POST',body:{username:'gerente',pin:'1234',deviceLabel:'Dispositivo'}});
+  assert.equal(denied.response.status,403);
+  const accepted=await request(loginPath,{method:'POST',cookie:managerCookie,body:{username:'gerente',pin:'1234',deviceLabel:'Rótulo falsificado'}});
+  assert.equal(accepted.response.status,200);
+  const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});
+  assert.ok(state.data.devices.every(device=>device.label!=='Rótulo falsificado'));
 });

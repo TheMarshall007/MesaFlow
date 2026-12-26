@@ -9,9 +9,11 @@ globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:dom.window.navigator});
 globalThis.EventSource=class {addEventListener(){} close(){}};
 
-const {render,screen,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
+const {render:baseRender,screen,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 const {default:KitchenQueuePage}=await vite.ssrLoadModule('/src/pages/kitchen/KitchenQueuePage.jsx');
+const {ModalProvider}=await vite.ssrLoadModule('/src/components/ui/ModalProvider.jsx');
+const render=element=>baseRender(React.createElement(ModalProvider,null,element));
 await vite.close();
 
 test('cozinha React avança o preparo e não oferece confirmar entrega sem permissão',async()=>{
