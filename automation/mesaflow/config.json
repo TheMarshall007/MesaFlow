@@ -1,0 +1,8 @@
+{
+  "maxMinutes": 240,
+  "taskMinutes": 45,
+  "maxAttempts": 3,
+  "maxPowerShellMemoryMB": 1536,
+  "codex": "codex",
+  "brainRoot": "C:\\Projetos\\leo_brain"
+}
