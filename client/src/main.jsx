@@ -6,6 +6,7 @@ import '../../public/features/kitchen/kitchen.css';
 import '../../public/features/team/team.css';
 import './app.css';
 import './features/customer/customer.css';
+import './features/kitchen/kitchen-react.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

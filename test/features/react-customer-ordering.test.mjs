@@ -20,7 +20,7 @@ dom.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('o
 dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new dom.window.Event('close'));};
 
 const {render,screen,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
-const vite=await createServer({server:{middlewareMode:true},appType:'custom'});
+const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 const {default:CustomerOrderingPage}=await vite.ssrLoadModule('/src/features/customer/CustomerOrderingPage.jsx');
 await vite.close();
 

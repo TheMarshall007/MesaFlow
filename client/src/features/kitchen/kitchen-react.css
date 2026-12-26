@@ -1,0 +1,33 @@
+.kitchen-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 18px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.kitchen-toolbar .kitchen-grouping-toggle{margin:0}
+.kitchen-grouping-summary,.kitchen-grouping-opportunities{font-size:11px;color:var(--gold2)}
+.kitchen-notice{padding:10px 12px;border:1px solid var(--gold);border-radius:10px;color:var(--gold2)}
+.kitchen-list{display:grid;gap:16px}
+.kitchen-kanban{display:grid;grid-template-columns:repeat(3,minmax(260px,1fr));align-items:start;gap:14px;overflow:auto}
+.kitchen-stage{min-width:0;padding:15px}
+.kitchen-stage-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.kitchen-stage-heading h2{margin:0;font:600 21px Georgia,serif;color:var(--gold2)}
+.kitchen-stage-heading span{font-size:11px;color:var(--muted)}
+.kitchen-stage-entries{display:grid;gap:10px}
+.kitchen-order-list-row{align-items:flex-start;flex-wrap:wrap}
+.kitchen-order-list-row .row-main{min-width:min(100%,280px)}
+.kitchen-order-elapsed{margin-top:6px;color:var(--gold2);font-size:11px;font-variant-numeric:tabular-nums}
+.kitchen-batch-card{padding:13px;border:1px solid color-mix(in srgb,var(--gold) 45%,var(--line));border-radius:13px;background:color-mix(in srgb,var(--gold) 6%,var(--surface))}
+.kitchen-batch-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.kitchen-batch-card>header strong{font-size:14px}
+.kitchen-batch-badge{padding:5px 8px;border:1px solid var(--gold);border-radius:999px;color:var(--gold2);font-size:10px;white-space:nowrap}
+.kitchen-batch-options{margin:6px 0 0;color:var(--muted);font-size:11px}
+.kitchen-batch-card details{margin-top:12px}
+.kitchen-batch-card summary{cursor:pointer;color:var(--gold2);font-size:11px}
+.kitchen-batch-sources{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.kitchen-batch-source{display:grid;gap:6px;padding:10px;border-radius:10px;background:#0002}
+.kitchen-batch-source-main{display:flex;justify-content:space-between;gap:10px;font-size:11px}
+.kitchen-batch-source>small{color:var(--muted);font-size:10px}
+.kitchen-batch-source-elapsed{display:flex;align-items:center;gap:8px}
+.kitchen-elapsed-caption{color:var(--muted);font-size:10px}
+.kitchen-batch-source .row-actions{justify-content:flex-start}
+.dialog-overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;overflow:auto;padding:12px;background:#000a}
+.kitchen-grouping-suggestion-form{position:relative;width:min(620px,100%);max-height:calc(100dvh - 24px);overflow:auto}
+.kitchen-grouping-suggestion-form textarea{min-height:90px;resize:vertical}
+@media(max-width:900px){.kitchen-kanban{grid-template-columns:repeat(3,minmax(280px,82vw))}}
+@media(max-width:620px){.kitchen-toolbar{align-items:flex-start}.kitchen-toolbar .kitchen-grouping-summary,.kitchen-toolbar .kitchen-grouping-opportunities{width:100%}.kitchen-kanban{grid-template-columns:minmax(0,1fr);overflow:visible}.kitchen-order-list-row{display:grid}}
