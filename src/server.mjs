@@ -263,7 +263,8 @@ const server=createServer(async(req,res)=>{
     const url=new URL(req.url,`http://${req.headers.host??'localhost'}`),path=url.pathname;
     if(req.method==='GET'&&path==='/api/health') return send(res,200,{ok:true,product:'MesaFlow',version:'0.1.0'});
     if(req.method==='GET'&&path==='/'&&url.searchParams.get('restaurant')&&url.searchParams.get('tab')) {
-      res.writeHead(302,{location:'/', 'cache-control':'no-store'});return res.end();
+      const restaurant=url.searchParams.get('restaurant'),tab=url.searchParams.get('tab');
+      res.writeHead(302,{location:`/r/${encodeURIComponent(restaurant)}/mesa/${encodeURIComponent(tab)}`, 'cache-control':'no-store'});return res.end();
     }
     if(await menuPublicRoutes(req,res,path))return;
     if(path.startsWith('/api/')) {

@@ -3,9 +3,11 @@ import CustomerOrderingPage from './pages/customer/CustomerOrderingPage.jsx';
 import StaffPortal from './pages/team/StaffPortal.jsx';
 import QrEntryPage from './pages/customer/QrEntryPage.jsx';
 import RestaurantLandingPage from './pages/customer/RestaurantLandingPage.jsx';
+import InviteActivationPage from './pages/team/InviteActivationPage.jsx';
 
 export default function App(){
   const route=resolvePortal(window.location);
+  if(route.kind==='invite')return <InviteActivationPage slug={route.slug} token={route.token}/>;
   if(route.kind==='customer')return <CustomerOrderingPage route={route}/>;
   if(route.kind==='tableCustomer'||route.kind==='cardCustomer')return <QrEntryPage route={route}/>;
   if(route.kind==='staff'||route.kind==='manager')return <StaffPortal route={route}/>;

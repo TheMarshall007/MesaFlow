@@ -4,6 +4,7 @@ import KitchenQueuePage from '../kitchen/KitchenQueuePage.jsx';
 import StaffDashboardPage from './StaffDashboardPage.jsx';
 import StaffLoginPage from './StaffLoginPage.jsx';
 import InviteActivationPage from './InviteActivationPage.jsx';
+import {resolveStaffScreen} from '../../services/navigation/staff-screen.js';
 
 export default function StaffPortal({route}){
   const [screen,setScreen]=useState('loading'),[data,setData]=useState(null);
@@ -12,10 +13,9 @@ export default function StaffPortal({route}){
     try{
       const state=await requestJson(`/api/restaurants/${encodeURIComponent(route.slug)}/staff/state`);
       const permissions=state.currentUser.permissions||{};
-      if(route.kind==='manager'&&!permissions.manageTeam){setData(state);setScreen('denied');}
-      else if(permissions.kitchenQueue&&!permissions.viewOpenTabs){setData(state);setScreen('kitchen');}
-      else if(permissions.viewOpenTabs||permissions.viewOrders||permissions.placeOrders||permissions.viewCalls||permissions.manageCalls||permissions.manageArrivals||permissions.manageProducts||permissions.managePromotions||permissions.manageTeam||permissions.manageSettings){setData(state);setScreen('staff');}
-      else setScreen('legacy');
+      const nextScreen=resolveStaffScreen(route.kind,permissions);
+      if(nextScreen==='staff'||nextScreen==='kitchen'||nextScreen==='denied')setData(state);
+      setScreen(nextScreen);
     }catch{
       setData(null);setScreen('login');
     }
