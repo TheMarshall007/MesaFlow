@@ -6,6 +6,7 @@ import '../../public/features/kitchen/kitchen.css';
 import '../../public/features/team/team.css';
 import './styles/app.css';
 import './styles/customer/customer.css';
+import './styles/customer/landing.css';
 import './styles/kitchen/kitchen-react.css';
 
 createRoot(document.getElementById('root')).render(

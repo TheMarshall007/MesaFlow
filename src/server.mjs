@@ -572,7 +572,7 @@ const server=createServer(async(req,res)=>{
       return fail(res,404,'Rota não encontrada');
     }
     if(req.method==='GET') {
-      const appRoute=/^\/r\/[^/]+\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|cartao\/[^/]+|equipe|gestao)$/.test(path);
+      const appRoute=/^\/r\/[^/]+(?:\/(?:mesa\/[^/]+|mesa-fixa\/[^/]+|cartao\/[^/]+|equipe|gestao))?\/?$/.test(path);
       const requested=decodeURIComponent(path==='/'||appRoute?(reactPreview?'/react/index.html':'/index.html'):path),file=resolve(root,'.'+requested);
       if(!file.startsWith(root+sep)&&file!==root) return fail(res,403,'Acesso negado');
       try { const data=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]??'application/octet-stream','cache-control':'no-cache','referrer-policy':'no-referrer'});return res.end(data); }

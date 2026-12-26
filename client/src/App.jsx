@@ -3,6 +3,7 @@ import LegacyPortal from './components/legacy/LegacyPortal.jsx';
 import CustomerOrderingPage from './pages/customer/CustomerOrderingPage.jsx';
 import StaffPortal from './pages/team/StaffPortal.jsx';
 import QrEntryPage from './pages/customer/QrEntryPage.jsx';
+import RestaurantLandingPage from './pages/customer/RestaurantLandingPage.jsx';
 
 const portalNames={
   home:'Apresentação do restaurante',
@@ -18,6 +19,7 @@ export default function App(){
   if(route.kind==='customer')return <CustomerOrderingPage route={route}/>;
   if(route.kind==='tableCustomer'||route.kind==='cardCustomer')return <QrEntryPage route={route}/>;
   if(route.kind==='staff'||route.kind==='manager')return <StaffPortal route={route}/>;
+  if(route.kind==='home')return <RestaurantLandingPage route={route}/>;
   return <>
     <header className="topbar react-preview-bar">
       <a className="wordmark" href={`${window.location.pathname}?ui=react`} aria-label="MesaFlow React">

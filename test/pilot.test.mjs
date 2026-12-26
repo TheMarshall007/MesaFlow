@@ -54,6 +54,10 @@ test('React preview is served on demand while the current frontend remains the d
   assert.equal(preview.status,200);assert.match(previewHtml,/\/react\/assets\/index-[\w-]+\.js/);
   const scriptPath=previewHtml.match(/src="([^"]+\.js)"/)?.[1];assert.ok(scriptPath);
   const script=await fetch(base+scriptPath);assert.equal(script.status,200);assert.match(script.headers.get('content-type')||'',/javascript/);
+  const landing=await fetch(base+'/r/koi-sushi?ui=react'),landingHtml=await landing.text();
+  assert.equal(landing.status,200);assert.match(landingHtml,/\/react\/assets\/index-[\w-]+\.js/);
+  const defaultLanding=await fetch(base+'/r/koi-sushi'),defaultLandingHtml=await defaultLanding.text();
+  assert.equal(defaultLanding.status,200);assert.match(defaultLandingHtml,/src="\/app\.js"/);
 });
 
 test('temporizador da cozinha formata duração sem depender do relógio do dispositivo',()=>{
