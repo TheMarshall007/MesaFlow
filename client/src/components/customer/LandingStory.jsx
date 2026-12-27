@@ -1,69 +1,10 @@
+import StoryScene from './StoryScene.jsx';
 import {useEffect,useRef,useState} from 'react';
 import {getLandingScenes} from '../../../../public/landing/narrative-story.js';
 import {characterAsset} from '../../../../public/landing/character-assets.js';
 import {resolveLandingCharacterCast} from '../../../../public/landing/character-cast.js';
 import {LANDING_ART_STYLE} from '../../../../public/landing/art-style.js';
 import {money} from '../../../../public/shared/formatting.js';
-
-function StoryArt({scene,hero=false,layers=scene.layers||[],passers=[],activePhase}){
-  const [failed,setFailed]=useState({});
-  const layerId=layer=>`${layer.asset.src}|${layer.slot}|${layer.servicePasser||''}`;
-  const visibleLayers=layers.filter(layer=>!failed[layerId(layer)]),visiblePassers=passers.filter(layer=>!failed[layerId(layer)]);
-  if(!visibleLayers.length&&!visiblePassers.length)return null;
-  const baseline=Math.max(...[...visibleLayers,...visiblePassers].map(layer=>layer.asset.visibleBounds?.bottom??1));
-  const sceneName=scene.id==='request-service'?'problem':scene.id.startsWith('service-')?scene.id.replace('service-',''):'';
-  const layerNode=(layer,animate=true)=>{
-    const asset=layer.asset,shift=Math.max(0,(baseline-(asset.visibleBounds?.bottom??baseline))*(layer.slot==='customer'&&['welcome','landing-hero','request-service'].includes(scene.id)?.77:1)*100),scale=Number.isFinite(Number(asset.scale))?asset.scale:1;
-    const passing=Boolean(layer.servicePasser&&scene.passersActive);
-    const id=layerId(layer),objectId=`${id}|object|${layer.object?.slot||''}`;
-    return <div className={`story-slot story-slot--${layer.slot}`} style={{'--baseline-shift':`-${shift.toFixed(2)}%`}} data-story-slot key={id}><div className="story-motion" data-story-motion={animate?'':undefined} data-static-scene={!animate?'':undefined} data-enter={layer.enter||'up'} data-service-passer={layer.servicePasser} data-cast-role={asset.role||'shared'} data-cast-variant={asset.variant||'shared'} data-cast-action={asset.action||layer.object?.slot||''} style={{'--character-scale':scale,...(passing?{opacity:1,visibility:'visible',animation:`service-passer-${layer.servicePasser} 5.6s ease-in-out ${layer.servicePasser==='left-to-right'?'6.4s':'.75s'} both`}:{})}}><div className="story-scale"><div className="story-parallax" data-static-scene={!animate?'':undefined}><img src={asset.src} alt={asset.alt} width={asset.width} height={asset.height} fetchPriority={hero?'high':undefined} loading={hero?'eager':'lazy'} decoding="async" data-story-layer onError={()=>setFailed(current=>({...current,[id]:true}))}/></div></div>{layer.object&&!failed[objectId]&&<div className={`story-object story-object--${layer.object.slot}`}><img src={layer.object.asset.src} alt={layer.object.asset.alt} width={layer.object.asset.width} height={layer.object.asset.height} loading="lazy" decoding="async" onError={()=>setFailed(current=>({...current,[objectId]:true}))}/></div>}</div></div>;
-  };
-  return <figure className={`story-art story-art--${scene.id}`} data-story-art={sceneName?'':undefined} data-service-scene={sceneName||undefined} aria-label="Ilustração da cena" style={activePhase!==undefined?{opacity:activePhase===sceneName?1:0,visibility:activePhase===sceneName?'visible':'hidden'}:undefined}>{visibleLayers.map(layer=>layerNode(layer,!scene.staticArt))}{visiblePassers.map(layer=>layerNode(layer,false))}</figure>;
-}
-
-function StoryPhone({mode,restaurant,categories,products}){
-  const [category,setCategory]=useState('all'),[detail,setDetail]=useState(null),[selected,setSelected]=useState(false),[confirmed,setConfirmed]=useState(false);
-  const product=products.find(item=>item.kind!=='festival'&&/temaki/i.test(item.name))||products.find(item=>item.kind!=='festival')||products[0];
-  const visible=category==='all'?products:products.filter(item=>Number(item.category_id)===Number(category));
-  const categoryName=categories.find(item=>String(item.id)===String(category))?.name||'Destaques';
-  const demoProduct=(item,selectable=false)=><article className="product-card demo-product-card" key={item.id}>{item.imageUrl&&<img className="product-photo" src={item.imageUrl} alt={item.name} loading="lazy"/>}<div className="product-top"><div><h3>{item.name}</h3><p>{item.description}</p></div><span className="price">{money(item.price_cents)}</span></div><div className="product-bottom"><span className="subtle">{item.kind==='festival'?'Por pessoa':'Da casa'}</span><button className="button ghost small" type="button" onClick={()=>selectable?setSelected(true):setDetail(item)}>{selectable?'Selecionar item':'Detalhes'}</button></div></article>;
-  return <div className="demo-phone" aria-label="Demonstração interativa do aplicativo"><div className="demo-phone-hardware"><span className="demo-phone-speaker"/><span className="demo-phone-camera"/></div><div className="demo-phone-screen">
-    <header className="demo-menu-header"><span className="demo-menu-logo">{restaurant.logoUrl?<img src={restaurant.logoUrl} alt=""/>:'MF'}</span><div><strong>{restaurant.name}</strong><small>{mode==='order'?'Pedido na comanda':mode==='tracking'?'Minha comanda':'Cardápio da casa'}</small></div><span className="demo-menu-status">{mode==='menu'?'CONSULTA':mode==='order'?'PRÉVIA':'EXEMPLO'}</span></header>
-    {mode==='menu'?<><nav className="demo-category-nav" aria-label="Categorias da prévia">{[{id:'all',name:'Destaques'},...categories].map(item=><button type="button" key={item.id} className={String(category)===String(item.id)?'is-active':''} onClick={()=>{setCategory(item.id);setDetail(null);}}>{item.name}</button>)}</nav><div className="demo-menu-content"><div className="demo-menu-heading"><p className="eyebrow">FEITO NA CASA</p><h3>{categoryName}</h3><p>Conheça os sabores da casa com calma.</p></div>{products.some(item=>item.kind==='festival')&&<p className="demo-festival-note">Itens do festival identificados no cardápio</p>}<div className="product-grid demo-product-list">{visible.map(item=>demoProduct(item))}</div>{detail&&<section className="demo-product-detail"><button className="demo-detail-back" onClick={()=>setDetail(null)}>← Voltar ao cardápio</button>{detail.imageUrl&&<img src={detail.imageUrl} alt={detail.name}/>}<p className="eyebrow">ESPECIALIDADE</p><h4>{detail.name}</h4><p>{detail.description}</p><strong>{money(detail.price_cents)}</strong><small>Esta é uma demonstração de consulta. Acesse sua comanda pelo QR Code para fazer pedidos.</small></section>}<p className="demo-readonly-note">Demonstração somente para consulta · nenhum pedido é enviado</p></div></>:mode==='order'?<div className="demo-preview-content"><p className="eyebrow">ESCOLHA UM ITEM</p>{product?demoProduct(product,true):<p className="demo-menu-empty">Nenhum item disponível para demonstrar.</p>}<div className="demo-preview-summary"><div><span>Resumo do pedido</span><strong>{product?.name||'—'}</strong></div><div><span>Quantidade</span><strong>1 unidade</strong></div><div><span>Total estimado</span><strong>{money(product?.price_cents||0)}</strong></div></div><button className="button primary full" disabled={!selected||confirmed} onClick={()=>setConfirmed(true)}>{confirmed?'Pedido de exemplo confirmado':'Confirmar exemplo'}</button><p className="demo-readonly-note">{confirmed?'Prévia confirmada localmente. Nenhum pedido real foi enviado.':'Simulação local · nada será enviado à cozinha ou à comanda.'}</p></div>:<div className="demo-preview-content"><p className="eyebrow">PEDIDOS REALIZADOS</p><article className="row demo-order-row"><div className="row-main"><div className="row-title">Pedido de exemplo <span className="status preparing">Em preparo</span></div><div className="row-sub">1× {product?.name||'Item da casa'}</div></div><strong>{money(product?.price_cents||0)}</strong></article><div className="demo-preview-summary"><div><span>Itens consumidos</span><strong>{product?.name||'—'}</strong></div><div><span>Valor individual</span><strong>{money(product?.price_cents||0)}</strong></div><div className="cart-total"><span>Total estimado da comanda</span><strong>{money(product?.price_cents||0)}</strong></div></div><p className="demo-readonly-note">Estado ilustrativo · não representa pedido, cliente ou comanda reais.</p></div>}
-  </div></div>;
-}
-
-function ServiceDemo({scene}){
-  const [phase,setPhase]=useState('problem'),[progress,setProgress]=useState(0),[cycle,setCycle]=useState(0),root=useRef(null);
-  useEffect(()=>{
-    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||false;
-    let timers=new Set(),interval=null,visible=false,disposed=false;
-    const clearTimers=()=>{for(const timer of timers)clearTimeout(timer);timers.clear();if(interval){clearInterval(interval);interval=null;}};
-    const schedule=(callback,delay)=>{const timer=setTimeout(()=>{timers.delete(timer);if(!disposed)callback();},delay);timers.add(timer);};
-    const run=()=>{
-      clearTimers();setCycle(value=>value+1);setPhase('problem');setProgress(0);const startedAt=Date.now();
-      if(!reduced)interval=setInterval(()=>setProgress(value=>Math.max(value,Math.min(100,(Date.now()-startedAt)/220))),100);
-      const change=(next,at)=>schedule(()=>{setPhase(next);if(reduced)setProgress(({sent:56,claimed:69,arrived:82})[next]);},at);
-      change('sent',12200);change('claimed',15000);change('arrived',17800);
-      schedule(()=>{if(interval){clearInterval(interval);interval=null;}setPhase(reduced?'arrived':'problem');setProgress(100);if(!reduced&&visible)schedule(run,1000);},22000);
-    };
-    const observer='IntersectionObserver'in window?new IntersectionObserver(entries=>{
-      if(entries[0]?.isIntersecting){if(!visible){visible=true;run();}}
-      else if(visible){visible=false;clearTimers();setPhase('problem');setProgress(0);}
-    },{threshold:.3}):null;
-    if(observer&&root.current)observer.observe(root.current);else{visible=true;run();}
-    return()=>{disposed=true;visible=false;clearTimers();observer?.disconnect();};
-  },[]);
-  const label={problem:'Solicitar atendimento',sent:'Chamado enviado · aguardando atendimento',claimed:'Atendente a caminho',arrived:'Atendimento concluído'}[phase];
-  return <><div className="service-demo" data-service-demo data-service-cycle={cycle} ref={root}><div className="service-steps"><p><strong>1 · O problema</strong><span>Você tenta chamar enquanto o atendente está ocupado.</span></p><p><strong>2 · Pelo celular</strong><span>Peça atendimento sem precisar levantar a mão.</span></p></div><p className="service-demo-kicker">PRÉVIA DO APLICATIVO</p><div className={`call-button service-demo-button ${phase==='sent'?'is-demo-pressed':''}`} aria-hidden="true">{label}</div><p className="service-demo-status" id="service-demo-note" aria-live="polite">{phase==='problem'?'Demonstração automática · nenhum chamado real será enviado.':phase==='sent'?'Chamado de exemplo enviado. Nenhum chamado real foi enviado.':phase==='claimed'?'Exemplo: a equipe está a caminho. Nenhum chamado real foi enviado.':'Exemplo concluído. Nenhum chamado real foi enviado.'}</p><div className="service-demo-progress" role="progressbar" aria-label="Progresso da demonstração" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(progress)}><span style={{width:`${progress}%`}}/></div></div><div className="story-service-visual" data-story-reveal data-service-visual data-service-phase={phase}><StoryArt scene={{...scene,id:'request-service'}} layers={scene.layers} activePhase={phase==='problem'?'problem':'hidden'}/><StoryArt scene={{...scene,id:'service-passers',passersActive:phase==='problem'}} layers={[]} passers={scene.passers} activePhase={phase==='problem'?'passers':'hidden'}/><StoryArt scene={{...scene,id:'service-waiting'}} layers={scene.waitingLayers} activePhase={phase==='sent'||phase==='claimed'?'waiting':'hidden'}/><StoryArt scene={{...scene,id:'service-arrival'}} layers={scene.arrivalLayers} activePhase={phase==='arrived'?'arrival':'hidden'}/></div></>;
-}
-
-function LandingStorySection({scene,hero=false,closing=false,restaurant,categories,products,onCatalogue,onQr}){
-  const classes=['story-section',`story-section--${hero?'hero':closing?'closing':scene.layout}`,`story-section--${scene.align||'center'}`];
-  const artwork=scene.interactive?<div className="story-showcase" data-story-reveal><StoryArt scene={scene}/><div className="story-phone-wrap"><div className="story-phone-halo" aria-hidden="true"/><div className="story-phone-mount"><StoryPhone mode="menu" restaurant={restaurant} categories={categories} products={products}/></div></div></div>:scene.demo?<div className="story-demo-showcase" data-story-reveal><div className="story-phone-wrap"><div className="story-phone-halo" aria-hidden="true"/><div className="story-phone-mount"><StoryPhone mode={scene.demo} restaurant={restaurant} categories={categories} products={products}/></div></div></div>:scene.serviceScene?null:<StoryArt scene={scene}/>;
-  const actions=scene.actions||[];
-  return <section className={classes.join(' ')} id={scene.id} data-story-section><div className="story-section-inner"><div className="story-copy" data-story-reveal>{scene.number&&<p className="story-number">{scene.number}</p>}<p className="eyebrow">{scene.eyebrow||'NA CASA'}</p><h2>{Array.isArray(scene.title)?scene.title.map(line=><span key={line}>{line}</span>):scene.title}</h2><p className="story-description">{scene.description}</p>{actions.length>0&&<div className="story-actions">{actions.map(action=><button className={`button ${action.primary?'primary':'ghost'}`} type="button" key={`${scene.id}-${action.id}`} onClick={action.id==='catalogue'?onCatalogue:onQr}>{action.label}</button>)}</div>}</div>{scene.modes&&<div className="story-modes" data-story-reveal>{scene.modes.map(mode=><article className="story-mode" key={mode.label}>{mode.image&&<img className="story-mode-photo" src={mode.image} alt={mode.imageAlt||mode.label} loading="lazy" decoding="async"/>}<p className="story-mode-label">{mode.label}</p><p>{mode.description}</p></article>)}</div>}{scene.serviceScene&&<ServiceDemo scene={scene}/ >}{!scene.modes&&!scene.serviceScene&&artwork}</div></section>;
-}
 
 export default function LandingStory({data,onQr}){
   const [cast,setCast]=useState({customer:'v01',waiter:'v01',chef:'v01'}),[catalogueCategory,setCatalogueCategory]=useState('all'),[catalogueDetail,setCatalogueDetail]=useState(null),root=useRef(null),reduced=useRef(false);
@@ -98,9 +39,9 @@ export default function LandingStory({data,onQr}){
   const closing={id:'story-ending',layout:'closing',align:'center',eyebrow:'A MESA ESTÁ PRONTA',title:'Agora é só aproveitar.',description:'Escolha seus favoritos, saboreie cada momento e conte com a equipe sempre que precisar.',actions:[{id:'catalogue',label:'Ver cardápio da casa',primary:true},{id:'qr',label:'Acessar minha comanda'}]};
   const goCatalogue=()=>document.getElementById('landing-catalogue')?.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
   return <main className="landing-experience" data-landing-story data-art-style={LANDING_ART_STYLE} ref={root}>
-    <LandingStorySection scene={hero} hero restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>
-    {scenes.map(scene=><LandingStorySection key={scene.id} scene={scene} restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>)}
-    <LandingStorySection scene={closing} closing restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>
+    <StoryScene scene={hero} hero restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>
+    {scenes.map(scene=><StoryScene key={scene.id} scene={scene} restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>)}
+    <StoryScene scene={closing} closing restaurant={data.restaurant} categories={data.categories} products={products} onCatalogue={goCatalogue} onQr={onQr}/>
     <section className="landing-catalogue" id="landing-catalogue">
       <header className="catalogue-intro" data-story-reveal><p className="eyebrow">UM PRIMEIRO OLHAR</p><h2>Os sabores da casa.</h2><p>Conheça pratos, categorias e valores antes de acessar sua comanda.</p></header>
       <div className="landing-full-menu">
