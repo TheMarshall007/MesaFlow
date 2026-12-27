@@ -36,7 +36,7 @@ test('festival posterior recalcula itens antigos imediatamente e sem duplicar co
     view=await post([{productId:festival.id,quantity:1,options:[]}]);assert.equal(count(view),2);
     view=await post([{productId:festival.id,quantity:1,options:[]}]);assert.equal(count(view),4);
     const marked=view.orders.flatMap(o=>o.items).find(i=>i.productId===temaki.id);
-    assert.equal(marked.promoFreeQuantity,4);assert.ok(Boolean(marked.promotionName));
+    assert.equal(marked.promoFreeQuantity,4);assert.ok(Boolean(marked.promotionName));assert.equal(marked.originalUnitPriceCents,temaki.price_cents);assert.equal(marked.priceReferenceSource,'recorded');
     assert.equal(view.totalCents,2*other.price_cents+3*temaki.price_cents+2*festival.price_cents);
     const historyCount=()=>db.prepare("SELECT COUNT(*) AS n FROM order_history WHERE action='promotion_applied' AND order_id IN (SELECT id FROM orders WHERE tab_id=(SELECT id FROM tabs WHERE customer_token=?))").get(token).n;
     const before=historyCount();

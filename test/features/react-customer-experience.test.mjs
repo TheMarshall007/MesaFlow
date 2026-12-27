@@ -100,16 +100,16 @@ test('conclusão permanece visível por até 15 segundos',()=>{
 
 test('comanda explica a cortesia e a economia do festival',async()=>{
   const customer=fixture();
-  customer.orders=[{id:1,status:'new',items:[{id:1,name:'Temaki salmão',quantity:7,unitPriceCents:3290,promoFreeQuantity:4,promoDiscountQuantity:0,promotionName:'Festival da casa'}]}];
-  customer.totalCents=9870;
+  customer.orders=[{id:1,status:'new',items:[{id:1,name:'Temaki salmão',quantity:7,unitPriceCents:3290,promoFreeQuantity:4,promoDiscountQuantity:0,promotionName:'Festival da casa'},{id:2,name:'Chá verde',quantity:2,unitPriceCents:790,originalUnitPriceCents:990,promotionName:'Pausa para o chá'}]}];
+  customer.totalCents=11450;
   globalThis.fetch=async()=>response(customer);
   const view=render(React.createElement(Page,{route:{slug:'koi',token:'token'}}));
   try{
     await screen.findByRole('button',{name:'Minha comanda'});
     fireEvent.click(screen.getByRole('button',{name:'Minha comanda'}));
     const dialog=screen.getByRole('dialog',{name:'Minha comanda'});
-    assert.ok(within(dialog).getByText(/Festival da casa/));
+    assert.ok(within(dialog).getByText('Festival da casa'));assert.ok(within(dialog).getByText('Pausa para o chá'));
     assert.ok(within(dialog).getByText(/4 de 7 como cortesia/));
-    assert.ok(within(dialog).getByText(/Benefícios do festival/));
+    assert.ok(within(dialog).getByText('Total dos pedidos'));assert.ok(within(dialog).getByText('Total da comanda'));
   }finally{view.unmount();cleanup();}
 });

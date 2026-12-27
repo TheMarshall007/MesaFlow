@@ -130,7 +130,7 @@ function applyActivePromotionsToOpenTabs(restaurantId,actorId=null,forcePromotio
           freeQuantity=0;discountQuantity=0;discountPrice=null;
         }
         if(item.promotion_id===promotionId&&unitPrice===Number(item.unit_price_cents)&&freeQuantity===Number(item.promo_free_quantity)&&discountQuantity===Number(item.promo_discount_quantity||0)&&discountPrice===item.promo_discount_price_cents&&promotionName===item.promotion_name)continue;
-        db.prepare('UPDATE order_items SET unit_price_cents=?,promo_free_quantity=?,promo_discount_quantity=?,promo_discount_price_cents=?,promotion_id=?,promotion_name=? WHERE id=?')
+        db.prepare('UPDATE order_items SET original_unit_price_cents=COALESCE(original_unit_price_cents,CASE WHEN promotion_id IS NULL THEN unit_price_cents END),unit_price_cents=?,promo_free_quantity=?,promo_discount_quantity=?,promo_discount_price_cents=?,promotion_id=?,promotion_name=? WHERE id=?')
           .run(unitPrice,freeQuantity,discountQuantity,discountPrice,promotionId,promotionName,item.id);
         changedCount++;
         const entries=changedByOrder.get(item.parent_order_id)??[];
@@ -152,8 +152,8 @@ function customerView(restaurant,tab) {
   const categories=db.prepare('SELECT * FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurant.id);
   const products=db.prepare('SELECT * FROM products WHERE restaurant_id=? AND available=1 ORDER BY category_id,id').all(restaurant.id).map(p=>({...p,options:JSON.parse(p.options_json),imageUrl:p.image_path.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${p.id}/image`:p.image_path}));
   const orders=db.prepare(`SELECT o.*,json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,
-    'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity,'promoDiscountQuantity',i.promo_discount_quantity,'promoDiscountPriceCents',i.promo_discount_price_cents,'promotionName',i.promotion_name)) AS items
-    FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY o.id ORDER BY o.created_at`).all(tab.id)
+    'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity,'promoDiscountQuantity',i.promo_discount_quantity,'promoDiscountPriceCents',i.promo_discount_price_cents,'promotionName',i.promotion_name,'promotionId',i.promotion_id,'originalUnitPriceCents',COALESCE(i.original_unit_price_cents,p.price_cents),'priceReferenceSource',CASE WHEN i.original_unit_price_cents IS NULL THEN 'catalog' ELSE 'recorded' END)) AS items
+    FROM orders o LEFT JOIN order_items i ON i.order_id=o.id LEFT JOIN products p ON p.id=i.product_id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY o.id ORDER BY o.created_at`).all(tab.id)
     .map(o=>({...o,items:JSON.parse(o.items)}));
   const promo=activePromotions(restaurant.id);
   const call=db.prepare("SELECT id,status,message,updated_at FROM service_calls WHERE tab_id=? AND (status!='done' OR updated_at>=datetime('now','-15 seconds')) ORDER BY created_at DESC,id DESC LIMIT 1").get(tab.id)??null;
@@ -208,9 +208,9 @@ function addOrder({restaurantId,tabId,items,source,actorId=null}) {
   const {prepared,festivalCount}=prepareOrder({restaurantId,tabId,items});
   const insertOrder=db.prepare('INSERT INTO orders(restaurant_id,tab_id,source) VALUES (?,?,?)');
   const orderId=Number(insertOrder.run(restaurantId,tabId,source).lastInsertRowid);
-  const insertItem=db.prepare(`INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents,promo_free_quantity,promotion_id,promotion_name,promo_discount_quantity,promo_discount_price_cents)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-  for(const item of prepared) insertItem.run(restaurantId,orderId,item.product.id,item.product.name,item.quantity,JSON.stringify(item.selected),item.note,item.unitPrice,item.free,item.promotionId,item.promotionName,item.discountQuantity,item.festivalDiscountPrice);
+  const insertItem=db.prepare(`INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents,promo_free_quantity,promotion_id,promotion_name,promo_discount_quantity,promo_discount_price_cents,original_unit_price_cents)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  for(const item of prepared) insertItem.run(restaurantId,orderId,item.product.id,item.product.name,item.quantity,JSON.stringify(item.selected),item.note,item.unitPrice,item.free,item.promotionId,item.promotionName,item.discountQuantity,item.festivalDiscountPrice,Number(item.product.price_cents));
   if(festivalCount) db.prepare('UPDATE tabs SET festival_guests=festival_guests+? WHERE id=?').run(festivalCount,tabId);
   db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)')
     .run(restaurantId,orderId,actorId,'created',JSON.stringify({source,items:prepared.map(i=>({name:i.product.name,quantity:i.quantity,free:i.free,discountQuantity:i.discountQuantity,discountPriceCents:i.festivalDiscountPrice,promotionName:i.promotionName}))}));

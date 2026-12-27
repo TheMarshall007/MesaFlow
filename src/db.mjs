@@ -223,6 +223,7 @@ if (!db.prepare('PRAGMA table_info(products)').all().some(column => column.name 
   db.exec("ALTER TABLE products ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
 }
 const orderItemColumns=db.prepare('PRAGMA table_info(order_items)').all();
+if(!orderItemColumns.some(column=>column.name==='original_unit_price_cents'))db.exec('ALTER TABLE order_items ADD COLUMN original_unit_price_cents INTEGER');
 if(!orderItemColumns.some(column=>column.name==='promo_discount_quantity'))db.exec('ALTER TABLE order_items ADD COLUMN promo_discount_quantity INTEGER NOT NULL DEFAULT 0');
 if(!orderItemColumns.some(column=>column.name==='promo_discount_price_cents'))db.exec('ALTER TABLE order_items ADD COLUMN promo_discount_price_cents INTEGER');
 if(!orderItemColumns.some(column=>column.name==='promotion_id'))db.exec('ALTER TABLE order_items ADD COLUMN promotion_id INTEGER REFERENCES promotions(id)');

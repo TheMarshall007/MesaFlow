@@ -91,3 +91,12 @@
 
 .customer-promotion-note{color:#e5c68e!important}
 .customer-benefit-summary{display:flex;justify-content:space-between;gap:10px;flex-shrink:0;color:#bce0c5;font-size:13px}
+
+.customer-item-prices{display:flex;flex-direction:column;align-items:flex-end;gap:3px;white-space:nowrap}
+.customer-item-prices s{color:#aaa69c;font-size:12px}
+.customer-item-prices small{color:#bce0c5;font-size:12px;margin:0}
+.customer-tab-summary{border-top:1px solid #645337;padding-top:12px;display:flex;flex-direction:column;gap:8px;max-height:35dvh;overflow:auto;scrollbar-width:thin;scrollbar-color:#b29458 transparent}
+.customer-summary-row{display:flex;justify-content:space-between;gap:12px;color:#e5c68e;font-size:14px}
+.customer-summary-benefit{color:#bce0c5}.customer-summary-row strong{white-space:nowrap}
+.customer-tab-summary>small{color:#aaa69c;font-size:11px}
+.customer-tab-summary .dialog-total{padding-top:10px;margin-top:2px}
