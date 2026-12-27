@@ -111,5 +111,6 @@ test('comanda explica a cortesia e a economia do festival',async()=>{
     assert.ok(within(dialog).getByText('Festival da casa'));assert.ok(within(dialog).getByText('Pausa para o chá'));
     assert.ok(within(dialog).getByText(/4 de 7 como cortesia/));
     assert.ok(within(dialog).getByText('Total dos pedidos'));assert.ok(within(dialog).getByText('Total da comanda'));
+    assert.deepEqual([...dialog.querySelector('.customer-item-prices').children].map(node=>node.tagName),['S','SMALL','B']);
   }finally{view.unmount();cleanup();}
 });

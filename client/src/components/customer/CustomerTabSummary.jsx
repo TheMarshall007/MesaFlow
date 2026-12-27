@@ -29,8 +29,8 @@ export default function CustomerTabSummary({customer,tab,onClose}){
             </div>
             {showPrice&&<div className="customer-item-prices">
               {benefit.savings>0&&<s>{money(benefit.reference)}</s>}
+              {benefit.savings>0&&<small>Desconto − {money(benefit.savings)}</small>}
               <b className="dish-price">{money(benefit.charged)}</b>
-              {benefit.savings>0&&<small>− {money(benefit.savings)}</small>}
             </div>}
           </div>;
         })}
