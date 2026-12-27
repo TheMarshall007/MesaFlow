@@ -100,3 +100,36 @@
 .customer-summary-benefit{color:#bce0c5}.customer-summary-row strong{white-space:nowrap}
 .customer-tab-summary>small{color:#aaa69c;font-size:11px}
 .customer-tab-summary .dialog-total{padding-top:10px;margin-top:2px}
+
+/* Personalização e revisão do carrinho */
+.shared-modal-overlay>.customer-customize-dialog,.shared-modal-overlay>.customer-order-dialog{
+  width:min(100%,580px);gap:16px;
+}
+.customize-product{display:flex;align-items:center;gap:16px;padding:12px;border:1px solid #55472e;border-radius:15px;background:linear-gradient(115deg,#35291b,#1c1b17)}
+.customize-product img,.customize-placeholder{width:92px;height:76px;flex:0 0 92px;object-fit:cover;border-radius:10px}
+.customize-placeholder{display:grid;place-items:center;background:#30271b;color:#e5c68e;font-size:26px}
+.customize-product p{margin:0;color:#c6bbaa;line-height:1.45}
+.customize-price{display:block;margin-top:5px;color:#e5c68e}
+.customize-fields{display:grid;gap:12px}
+.customize-fields .field{margin:0}
+.customize-quantity{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;border-top:1px solid #51442d;color:#e5c68e}
+.customize-actions{display:grid;gap:8px}
+.customize-actions small{text-align:center;color:#b9ae9c;line-height:1.4}
+.customer-order-dialog .review-line{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid #49402f}
+.customer-order-dialog .review-line:last-child{border-bottom:0}
+.review-product-image{width:56px;height:56px;object-fit:cover;border-radius:9px;flex:0 0 56px}
+.review-line-details{flex:1;min-width:0}
+.review-product-name{font:500 20px/1.2 Georgia,serif;color:#f4e5c8}
+.review-line-details>small{display:block;margin:4px 0 8px;color:#b9ae9c}
+.review-line-price{color:#e5c68e;white-space:nowrap}
+.customer-order-dialog .cart-items{scrollbar-width:thin;scrollbar-color:#b29458 transparent}
+.customer-cart-bar{background:linear-gradient(110deg,#35291a,#1c1b17);border-color:#80683f}
+.customer-cart-bar small+small{margin-top:3px}
+@media(max-width:480px){
+  .customize-product img,.customize-placeholder{width:68px;height:62px;flex-basis:68px}
+  .review-product-image{width:42px;height:42px;flex-basis:42px}
+  .customer-order-dialog .review-line{gap:8px;flex-wrap:wrap}
+  .review-line-price{margin-left:auto}
+}
+
+.customer-cart-bar .cart-review-hint{display:block;color:#b9ae9c;font-size:12px}

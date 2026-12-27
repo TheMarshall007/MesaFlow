@@ -46,8 +46,8 @@ test('cliente adiciona item, consulta estimativa e envia pedido na experiência 
   try{
     await screen.findByRole('heading',{name:'Temakis'});
     fireEvent.click(screen.getAllByRole('button',{name:'Adicionar Temaki salmão'})[0]);
-    fireEvent.click(screen.getByRole('button',{name:'Adicionar ao pedido'}));
-    await screen.findByText('1 item(ns) no pedido');
+    fireEvent.click(screen.getByRole('button',{name:'Adicionar ao carrinho'}));
+    await screen.findByText('1 item(ns) no carrinho');
     await waitFor(()=>assert.ok(calls.some(call=>call.url.endsWith('/estimate'))));
     fireEvent.click(screen.getByRole('button',{name:'Ver pedido'}));
     await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Seu pedido'})),true));

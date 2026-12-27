@@ -18,6 +18,6 @@ export default function ProductCard({product,promotion,onAdd,canOrder=true,featu
       </div>
       {Boolean(product.festival_eligible)&&<small className="dish-benefit">Elegível a benefício do festival</small>}
     </div>
-    {open&&<ProductCustomizeDialog product={product} showPrice={showPrice} onClose={()=>setOpen(false)} onAdd={(options,quantity,note)=>{onAdd(product,options,quantity,note);setOpen(false);}}/>}
+    {open&&<ProductCustomizeDialog product={product} promotion={promotion} showPrice={showPrice} onClose={()=>setOpen(false)} onAdd={(options,quantity,note)=>{onAdd(product,options,quantity,note);setOpen(false);}}/>}
   </article>;
 }

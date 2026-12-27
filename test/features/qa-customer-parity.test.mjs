@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import React from 'react';
@@ -30,7 +30,7 @@ test('MESA-045: opções, falha/recuperação, nota, envio, chamado e refresh SS
     await screen.findByRole('heading',{name:'Temakis'});
     fireEvent.click(screen.getAllByRole('button',{name:'Adicionar Temaki salmão'})[0]);
     fireEvent.change(screen.getByLabelText('Tamanho'),{target:{value:'Grande'}});
-    fireEvent.click(screen.getByRole('button',{name:'Adicionar ao pedido'}));await screen.findByText('1 item(ns) no pedido');
+    fireEvent.click(screen.getByRole('button',{name:'Adicionar ao carrinho'}));await screen.findByText('1 item(ns) no carrinho');
     await waitFor(()=>assert.ok(calls.some(call=>call.url.endsWith('/estimate'))));
     fireEvent.click(screen.getByRole('button',{name:'Ver pedido'}));await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Seu pedido'})),true));
     await screen.findByRole('alert');
@@ -44,8 +44,8 @@ test('MESA-045: opções, falha/recuperação, nota, envio, chamado e refresh SS
     const orderCalls=calls.filter(call=>call.url.endsWith('/orders'));
     assert.equal(orderCalls.length,2);assert.deepEqual(orderCalls[1].body.items[0],{productId:7,quantity:1,options:[{group:'Tamanho',value:'Grande'}],note:'Sem cebolinha'});
     fireEvent.click(screen.getByRole('button',{name:/Atendimento/}));fireEvent.click(screen.getByRole('button',{name:'Chamar garçom'}));await screen.findByText('A equipe recebeu seu chamado.');
-    fireEvent.click(screen.getAllByRole('button',{name:'Adicionar Temaki salmão'})[0]);fireEvent.click(screen.getByRole('button',{name:'Adicionar ao pedido'}));await screen.findByText('1 item(ns) no pedido');
+    fireEvent.click(screen.getAllByRole('button',{name:'Adicionar Temaki salmão'})[0]);fireEvent.click(screen.getByRole('button',{name:'Adicionar ao carrinho'}));await screen.findByText('1 item(ns) no carrinho');
     const before=loads;await act(async()=>streams[0].emit('orders_changed'));
-    await waitFor(()=>assert.ok(loads>before));assert.ok(screen.getByText('1 item(ns) no pedido'));
+    await waitFor(()=>assert.ok(loads>before));assert.ok(screen.getByText('1 item(ns) no carrinho'));
   }finally{view.unmount();cleanup();}
 });

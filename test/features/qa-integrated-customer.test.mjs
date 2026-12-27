@@ -61,8 +61,8 @@ test('jornada integrada do cliente: QR, estimativa, envio, SSE e recarga sem dup
       await screen.findByRole('heading',{name:'Temakis'});
       fireEvent.click(document.querySelector(`[data-product-card="${product.id}"] button`));
       fireEvent.change(screen.getByLabelText('Arroz'),{target:{value:'Sem arroz'}});
-      fireEvent.click(screen.getByRole('button',{name:'Adicionar ao pedido'}));
-      await screen.findByText('1 item(ns) no pedido');
+      fireEvent.click(screen.getByRole('button',{name:'Adicionar ao carrinho'}));
+      await screen.findByText('1 item(ns) no carrinho');
       await waitFor(()=>assert.match(document.querySelector('.customer-cart-bar small')?.textContent||'',/R\$/));
       assert.match(document.querySelector('.customer-cart-bar small').textContent,/32,90/);
       fireEvent.click(screen.getByRole('button',{name:'Ver pedido'}));

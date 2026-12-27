@@ -52,7 +52,7 @@ test('personaliza, revisa e envia; comanda e promoção usam o diálogo comparti
     fireEvent.change(within(dialog).getByLabelText('Serviço'),{target:{value:'Sem gelo'}});
     fireEvent.change(within(dialog).getByLabelText('Observação opcional'),{target:{value:'Limão separado'}});
     fireEvent.click(within(dialog).getByRole('button',{name:'Aumentar quantidade'}));
-    fireEvent.click(within(dialog).getByRole('button',{name:'Adicionar ao pedido'}));
+    fireEvent.click(within(dialog).getByRole('button',{name:'Adicionar ao carrinho'}));
     await waitFor(()=>assert.ok(calls.some(c=>c.url.endsWith('/estimate'))));
     fireEvent.click(screen.getByRole('button',{name:'Ver pedido'}));
     dialog=screen.getByRole('dialog',{name:'Seu pedido'});

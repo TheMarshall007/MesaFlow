@@ -49,7 +49,7 @@ export default function CustomerOrderingPage({route}){
   function addProduct(product,options,quantity=1,note=''){
     const key=JSON.stringify([product.id,options,note]);
     setCart(current=>{const next=new Map(current),old=next.get(key);next.set(key,{key,product,options,note,quantity:Math.min(30,(old?.quantity||0)+quantity)});return next;});
-    setNotice(`${product.name} adicionado ao pedido.`);
+    setNotice(`${product.name} adicionado ao carrinho.`);
   }
   function updateCart(key,change){
     setCart(current=>{const next=new Map(current),item=next.get(key);if(!item)return current;const updated={...item,...change};updated.quantity=Math.min(30,updated.quantity);if(updated.quantity<=0)next.delete(key);else next.set(key,updated);return next;});
@@ -93,20 +93,21 @@ export default function CustomerOrderingPage({route}){
     </main>
     {notice&&<div className="customer-notice" role="status">{notice}</div>}
     {canCall&&<CustomerServiceWidget call={customer.call} onCall={callStaff} busy={calling} cartVisible={canOrder&&items.length>0}/>}
-    {canOrder&&items.length>0&&<div className="customer-cart-bar"><div><strong>{cartCount} item(ns) no pedido</strong>
+    {canOrder&&items.length>0&&<div className="customer-cart-bar"><div><strong>{cartCount} item(ns) no carrinho</strong><span className="cart-review-hint">Revise antes de enviar à cozinha</span>
       {showTotal&&<small>{estimate?.error?'Não foi possível calcular':estimate?`Total estimado ${money(estimate.totalCents)}`:'Calculando…'}</small>}</div>
       <button className="button primary" onClick={()=>setReviewOpen(true)}>Ver pedido</button></div>}
     {tabOpen&&<CustomerTabSummary customer={customer} tab={tab} onClose={()=>setTabOpen(false)}/>}
     {reviewOpen&&<ModalOverlay onDismiss={()=>{if(!sending)setReviewOpen(false);}}><ModalCard as="form" className="dialog-card customer-dialog customer-order-dialog" aria-labelledby="review-title" onSubmit={sendOrder}>
       <DialogHeader id="review-title" title="Seu pedido" eyebrow={`Comanda ${tab.code} · Revisão`} onClose={()=>setReviewOpen(false)} disabled={sending}/>
       <p className="subtle">Confira suas escolhas antes de enviar à cozinha.</p>
-      <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <OrderLine className="cart-item" key={item.key}><div>
-        <strong>{item.product.name}</strong><small>{item.options.map(o=>`${o.group}: ${o.value}`).join(' · ')||'Sem opções'}</small>
+      <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <OrderLine className="cart-item review-line" key={item.key}>
+        {item.product.imageUrl&&<img className="review-product-image" src={item.product.imageUrl} alt=""/>}<div className="review-line-details">
+        <strong className="review-product-name">{item.product.name}</strong><small>{item.options.map(o=>`${o.group}: ${o.value}`).join(' · ')||'Sem opções'}</small>
         {!!line?.freeQuantity&&<small className="dish-benefit">{line.freeQuantity} como cortesia · {line.promotionName||'Promoção da casa'}</small>}
         <QuantityStepper quantity={item.quantity} onDecrease={()=>updateCart(item.key,{quantity:item.quantity-1})} onIncrease={()=>updateCart(item.key,{quantity:item.quantity+1})}>
           <button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></QuantityStepper>
         <input className="note-input" aria-label={`Observação para ${item.product.name}`} maxLength={240} value={item.note} onChange={e=>updateCart(item.key,{note:e.target.value})} placeholder="Observação opcional"/>
-      </div>{showPrice&&<strong>{line?money(line.lineTotalCents):'Calculando…'}</strong>}</OrderLine>;})}</div>
+      </div>{showPrice&&<strong className="review-line-price">{line?money(line.lineTotalCents):'Calculando…'}</strong>}</OrderLine>;})}</div>
       {showTotal&&<DialogTotal label="Total estimado" value={estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Indisponível':'Calculando…'}/>}
       {estimate?.error&&<><p role="alert" className="error-message">{estimate.error}</p><button type="button" className="button ghost" onClick={()=>setEstimateRetry(v=>v+1)}>Tentar novamente</button></>}
       {orderError&&<p role="alert" className="error-message">{orderError}</p>}
