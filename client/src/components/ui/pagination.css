@@ -1,0 +1,4 @@
+.pagination,.pagination-controls,.pagination nav,.pagination label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pagination{justify-content:space-between;border-top:1px solid #494031;margin-top:20px;padding-top:16px;font-size:.9rem;color:#c1b8a6}
+.pagination select{width:auto;min-width:65px}
+

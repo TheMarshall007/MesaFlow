@@ -1,0 +1,4 @@
+.team-member-list .staff-member{padding:18px 20px;gap:14px;border:1px solid #39362e;border-radius:16px;background:linear-gradient(110deg,#24211b,#1b1c19)}
+.team-member-list .row-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.team-member-list .row-actions{margin-left:auto;justify-content:flex-end}
+@media(max-width:620px){.team-member-list .staff-member{padding:14px}.team-member-list .row-actions{width:100%}}

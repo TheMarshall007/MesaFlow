@@ -13,6 +13,7 @@ const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'c
 const {default:TeamManagementPage}=await vite.ssrLoadModule('/src/pages/team/TeamManagementPage.jsx');
 const {default:StaffEditorDialog}=await vite.ssrLoadModule('/src/components/team/StaffEditorDialog.jsx');
 const {default:InviteActivationPage}=await vite.ssrLoadModule('/src/pages/team/InviteActivationPage.jsx');
+const {default:StaffRolesSettings}=await vite.ssrLoadModule('/src/pages/settings/StaffRolesSettings.jsx');
 const {ModalProvider}=await vite.ssrLoadModule('/src/components/ui/ModalProvider.jsx');
 const render=element=>baseRender(React.createElement(ModalProvider,null,element));
 await vite.close();
@@ -94,4 +95,33 @@ test('ativação organiza confirmação e impede envio de senhas diferentes',asy
   assert.ok(screen.getByText('As senhas não conferem.'));
   assert.equal(calls.filter(url=>url.includes('/invite/accept')).length,0);
   view.unmount();cleanup();
+});
+test('paginação filtra antes de dividir e permite alterar o tamanho',()=>{
+  const staff=Array.from({length:25},(_,i)=>({...data.staff[1],id:i+10,display_name:'Pessoa '+String(i+1).padStart(2,'0'),full_name:'Pessoa '+String(i+1).padStart(2,'0'),username:'pessoa'+(i+1)}));
+  const view=render(React.createElement(TeamManagementPage,{slug:'koi-sushi',data:{...data,staff},onRefresh:async()=>{}}));
+  assert.ok(screen.getByText('Página 1 de 3'));
+  assert.equal(screen.queryByText('Pessoa 11'),null);
+  fireEvent.click(screen.getByRole('button',{name:'Próxima'}));
+  assert.ok(screen.getByText('Pessoa 11'));
+  fireEvent.change(screen.getByLabelText('Por página'),{target:{value:'20'}});
+  assert.ok(screen.getByText('Página 1 de 2'));
+  assert.ok(screen.getByText('Pessoa 20'));
+  fireEvent.change(screen.getByRole('searchbox',{name:'Buscar pessoa'}),{target:{value:'pessoa25'}});
+  assert.ok(screen.getByText('Pessoa 25'));
+  assert.ok(screen.getByText('Página 1 de 1'));
+  view.unmount();cleanup();
+});
+
+test('atalho de cargos e seção compartilhada preservam cargos protegidos',()=>{
+  let opened=false;
+  const view=render(React.createElement(TeamManagementPage,{slug:'koi-sushi',data,onRefresh:async()=>{},onRoles:()=>{opened=true;}}));
+  fireEvent.click(screen.getByRole('button',{name:'Cargos e permissões'}));
+  assert.equal(opened,true);
+  assert.equal(screen.queryByRole('button',{name:'Criar cargo'}),null);
+  view.unmount();
+  const roles=render(React.createElement(StaffRolesSettings,{slug:'koi-sushi',data,onRefresh:async()=>{}}));
+  const protectedRole=screen.getByText('Gerente').closest('article');
+  assert.equal(protectedRole.querySelector('button'),null);
+  assert.ok(screen.getByRole('button',{name:'Criar cargo'}));
+  roles.unmount();cleanup();
 });
