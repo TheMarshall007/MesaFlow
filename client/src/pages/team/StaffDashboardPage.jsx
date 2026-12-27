@@ -1,3 +1,4 @@
+import {useModalActions} from '../../components/ui/ModalProvider.jsx';
 import {useNotifications} from '../../components/ui/NotificationProvider.jsx';
 import FeedbackMessage from '../../components/ui/FeedbackMessage.jsx';
 import {useEffect,useMemo,useState} from 'react';
@@ -18,14 +19,18 @@ import {initialStaffView,staffViewsFor,staffSessionExpired} from '../../services
 
 export default function StaffDashboardPage({slug,initialState}){
   const {notify}=useNotifications();
+  const {confirm:confirmModal}=useModalActions();
   const {data,error,refresh}=useStaffState(slug,initialState);
   const [activeView,setActiveView]=useState(()=>initialStaffView(initialState.currentUser.permissions||{}));
-  const [settingsSection,setSettingsSection]=useState(null);
+  const [settingsSection,setSettingsSection]=useState(null),[settingsDirty,setSettingsDirty]=useState(false);
   const permissions=data.currentUser.permissions||{};
   useEffect(()=>{applyBrandTheme(data.restaurant.primary_color);},[data.restaurant.primary_color]);
   const availableViews=useMemo(()=>staffViewsFor(permissions),[permissions]);
   useEffect(()=>{if(!availableViews.some(([key])=>key===activeView)&&!(activeView==='settings'&&settingsSection==='roles'&&permissions.manageTeam))setActiveView(initialStaffView(permissions));},[activeView,availableViews,permissions,settingsSection]);
   useEffect(()=>{if(activeView==='settings'&&settingsSection==='roles'){const section=document.getElementById('settings-staff-roles');section?.focus();section?.scrollIntoView?.({block:'start'});}},[activeView,settingsSection]);
+  useEffect(()=>{if(!settingsDirty)return;const warn=event=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return ()=>window.removeEventListener('beforeunload',warn);},[settingsDirty]);
+  async function canLeaveSettings(){return !settingsDirty||await confirmModal('Há alterações não salvas em Configurações. Deseja sair e descartá-las?');}
+  async function changeView(view){if(view===activeView)return;if(activeView==='settings'&&!(await canLeaveSettings()))return;setSettingsDirty(false);setSettingsSection(null);setActiveView(view);}
   if(staffSessionExpired(error))return <StaffLoginPage slug={slug} onSuccess={refresh}/>;
 
   async function callAction(item,action){
@@ -33,10 +38,10 @@ export default function StaffDashboardPage({slug,initialState}){
     try{await requestJson(staffApiPath(slug,suffix),{method:'PATCH'});notify(action==='claim'?'Chamado assumido.':action==='arrival-done'?'Chegada registrada.':'Chamado concluído.');await refresh();}
     catch(actionError){notify(actionError.message,{type:'error'});}
   }
-  async function logout(){try{await requestJson(staffApiPath(slug,'/logout'),{method:'POST'});}finally{window.location.assign(`/r/${encodeURIComponent(slug)}/equipe`);}}
+  async function logout(){if(!(await canLeaveSettings()))return;try{await requestJson(staffApiPath(slug,'/logout'),{method:'POST'});}finally{window.location.assign(`/r/${encodeURIComponent(slug)}/equipe`);}}
 
-  const content=activeView==='calls'?<CallsPage slug={slug} data={data} onAction={callAction} onRefresh={refresh}/>:activeView==='orders'?<StaffOrdersPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='tables'?<TableOperationsPage slug={slug} data={data} onRefresh={refresh} onSettings={()=>setActiveView('settings')}/>:activeView==='menu'?<ProductCatalogPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='promos'?<PromotionManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='team'?<TeamManagementPage slug={slug} data={data} onRefresh={refresh} onRoles={()=>{setSettingsSection('roles');setActiveView('settings');}}/>:activeView==='settings'?<RestaurantSettingsPage slug={slug} data={data} onRefresh={refresh} rolesOnly={!permissions.manageSettings}/>:<StaffOverviewPage data={data} onView={setActiveView} onAction={callAction}/>;
-  return <StaffLayout data={data} slug={slug} views={availableViews} activeView={activeView} onView={view=>{setSettingsSection(null);setActiveView(view);}} onLogout={logout}>
+  const content=activeView==='calls'?<CallsPage slug={slug} data={data} onAction={callAction} onRefresh={refresh}/>:activeView==='orders'?<StaffOrdersPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='tables'?<TableOperationsPage slug={slug} data={data} onRefresh={refresh} onSettings={()=>{setSettingsSection('qr');setActiveView('settings');}}/>:activeView==='menu'?<ProductCatalogPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='promos'?<PromotionManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='team'?<TeamManagementPage slug={slug} data={data} onRefresh={refresh} onRoles={()=>{setSettingsSection('roles');setActiveView('settings');}}/>:activeView==='settings'?<RestaurantSettingsPage slug={slug} data={data} onRefresh={refresh} rolesOnly={!permissions.manageSettings} initialSection={settingsSection} onDirtyChange={setSettingsDirty}/>:<StaffOverviewPage data={data} onView={setActiveView} onAction={callAction}/>;
+  return <StaffLayout data={data} slug={slug} views={availableViews} activeView={activeView} onView={changeView} onLogout={logout}>
     {error&&<FeedbackMessage>{error.message}</FeedbackMessage>}{content}
   </StaffLayout>;
 }
