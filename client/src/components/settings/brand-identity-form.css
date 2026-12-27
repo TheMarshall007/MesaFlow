@@ -6,5 +6,5 @@
 .brand-color-control input[type=color]{width:42px;height:32px;padding:2px;cursor:pointer;border:0;background:transparent}
 .brand-color-hint{margin:-6px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
 .brand-identity-form .brand-preview{min-width:0;overflow-wrap:anywhere;align-content:start}
-.brand-identity-actions{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
+.brand-identity-form .settings-form-footer{grid-column:1/-1}
 @media(max-width:900px){.brand-identity-form{grid-template-columns:minmax(0,1fr)}}

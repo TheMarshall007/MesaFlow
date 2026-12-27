@@ -1,5 +1,6 @@
 import FormField from '../ui/FormField.jsx';
 import BrandPreview from './BrandPreview.jsx';
+import SettingsFormActions from './SettingsFormActions.jsx';
 import './brand-identity-form.css';
 
 export default function BrandIdentityForm({brand,onChange,onSubmit,saving}){
@@ -12,6 +13,6 @@ export default function BrandIdentityForm({brand,onChange,onSubmit,saving}){
       <p className="brand-color-hint">A cor é aplicada aos títulos, botões e realces após salvar.</p>
     </div>
     <BrandPreview name={brand.name} color={brand.primaryColor} logoUrl={brand.logoUrl}/>
-    <div className="row-actions settings-actions brand-identity-actions"><button className="button primary" type="submit" disabled={saving}>{saving?'Salvando…':'Salvar identidade'}</button></div>
+    <SettingsFormActions><button className="button primary" type="submit" disabled={saving}>{saving?'Salvando…':'Salvar identidade'}</button></SettingsFormActions>
   </form>;
 }

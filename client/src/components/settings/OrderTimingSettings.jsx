@@ -6,6 +6,7 @@ import {staffApiPath} from '../../hooks/team/useStaffState.js';
 import {useNotifications} from '../ui/NotificationProvider.jsx';
 import FormField from '../ui/FormField.jsx';
 import CheckboxField from '../ui/CheckboxField.jsx';
+import SettingsFormActions from './SettingsFormActions.jsx';
 
 const labels={new:'Novo',preparing:'Preparando',ready:'Pronto'};
 export default function OrderTimingSettings({slug,settings,onRefresh}){
@@ -36,7 +37,7 @@ export default function OrderTimingSettings({slug,settings,onRefresh}){
         <FormField>Atenção após (min)<input type="number" min="1" max="10079" step="1" value={draft.stages[stage].warningMinutes} onChange={event=>updateLimit(stage,'warningMinutes',event.target.value)}/></FormField>
         <FormField>Atraso após (min)<input type="number" min="2" max="10080" step="1" value={draft.stages[stage].lateMinutes} onChange={event=>updateLimit(stage,'lateMinutes',event.target.value)}/></FormField>
       </fieldset>)}
-      <div className="row-actions settings-actions"><button className="button primary" type="submit" disabled={saving}>{saving?'Salvando…':'Salvar tempos'}</button></div>
+      <SettingsFormActions><button className="button primary" type="submit" disabled={saving}>{saving?'Salvando…':'Salvar tempos'}</button></SettingsFormActions>
     </form>
   </ManagementPanel>;
 }
