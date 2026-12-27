@@ -120,3 +120,16 @@ test('QR é exibido em modal e cartões inativos não renderizam zero',()=>{
   fireEvent.click(within(dialog).getByRole('button',{name:'Fechar',exact:true}));
   assert.equal(Boolean(screen.queryByRole('dialog',{name:'C010'})),false);
 });
+
+test('agrupamento destaca propostas e filtra produtos sem alterar decisões',async()=>{
+  mount({...initial,products:[...initial.products,{id:5,name:'Chá verde',kind:'menu'}]});
+  fireEvent.click(screen.getByRole('button',{name:'Agrupamento da cozinha'}));
+  assert.ok(screen.getByRole('heading',{name:'Propostas da cozinha'}));
+  fireEvent.change(screen.getByRole('searchbox',{name:'Buscar produto'}),{target:{value:'cha'}});
+  const products=screen.getByRole('region',{name:'Produtos do cardápio'});
+  assert.equal(Boolean(within(products).queryByText('Lamen',{selector:'.row-title'})),false);
+  assert.ok(screen.getByText('Chá verde',{selector:'.row-title'}));
+  fireEvent.click(screen.getByRole('button',{name:'Rejeitar'}));
+  await waitFor(()=>assert.equal(requests.length,1));
+  assert.deepEqual(requests[0].body,{decision:'rejected'});
+});

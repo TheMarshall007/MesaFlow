@@ -1,0 +1,9 @@
+.grouping-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.grouping-section-heading h4{margin:0 0 4px;color:var(--gold2);font-size:15px}
+.grouping-section-heading p{margin:0}
+.grouping-recommendations{padding:16px;border:1px solid #59482f;border-radius:14px;background:linear-gradient(110deg,#252119,#1b1c19)}
+.grouping-products{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.grouping-record{align-items:flex-end;flex-wrap:wrap}
+.grouping-record .row-actions{margin-left:auto;justify-content:flex-end;flex-wrap:wrap}
+.grouping-reason{color:var(--muted);font-size:12px;line-height:1.5;margin:6px 0 0}
+@media(max-width:620px){.grouping-section-heading{flex-wrap:wrap}.grouping-record .row-actions{width:100%}}
