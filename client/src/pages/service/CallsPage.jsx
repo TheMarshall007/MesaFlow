@@ -1,3 +1,4 @@
+import CallCard from '../../components/service/CallCard.jsx';
 import {formatDateTime as date} from '../../services/dates/format-date.js';
 import {pricedItemTotal as itemTotal} from '../../services/orders/order-pricing.js';
 import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
@@ -11,7 +12,9 @@ function CallRow({call,data,onAction,onOrder,onTab}){
   const tab=data.tabs.find(item=>item.id===call.tab_id),orders=data.orders.filter(order=>order.tab_id===call.tab_id&&order.status!=='cancelled');
   const total=orders.reduce((sum,order)=>sum+order.items.reduce((amount,item)=>amount+itemTotal(item),0),0);
   const permissions=data.currentUser.permissions||{};
-  return <article className="row"><div className="row-main"><div className="row-title">Mesa {call.table_number} · {call.tab_code} <StatusBadge status={call.status}/></div><div className="row-sub">{call.message} · {date(call.created_at)} · Responsável: {call.assigned_name||'equipe'}</div>{call.claimed_name&&<div className="row-sub">Atendendo: {call.claimed_name}</div>}{tab&&<div className="row-sub">{tab.festival_guests||0} festivais · Total estimado {money(total)}</div>}</div><div className="row-actions">{call.status==='open'&&permissions.manageCalls&&<button className="button small" onClick={()=>onAction(call,'claim')}>Assumir</button>}{call.status==='claimed'&&tab?.status==='open'&&permissions.placeOrders&&<button className="button small" onClick={()=>onOrder(tab)}>Lançar pedido</button>}<button className="button small ghost" onClick={()=>onTab(tab||call.tab_id)}>Ver comanda</button>{call.status!=='done'&&permissions.manageCalls&&<button className="button small ghost" onClick={()=>onAction(call,'done')}>Concluir</button>}</div></article>;
+  const description=<><div className="row-sub">{call.message} · {date(call.created_at)} · Responsável: {call.assigned_name||'equipe'}</div>{call.claimed_name&&<div className="row-sub">Atendendo: {call.claimed_name}</div>}{tab&&<div className="row-sub">{tab.festival_guests||0} festivais · Total estimado {money(total)}</div>}</>;
+  const actions=<>{call.status==='open'&&permissions.manageCalls&&<button className="button small" onClick={()=>onAction(call,'claim')}>Assumir</button>}{call.status==='claimed'&&tab?.status==='open'&&permissions.placeOrders&&<button className="button small" onClick={()=>onOrder(tab)}>Lançar pedido</button>}<button className="button small ghost" onClick={()=>onTab(tab||call.tab_id)}>Ver comanda</button>{call.status!=='done'&&permissions.manageCalls&&<button className="button small ghost" onClick={()=>onAction(call,'done')}>Concluir</button>}</>;
+  return <CallCard call={call} description={description} actions={actions}/>;
 }
 
 function ArrivalRow({arrival,canManage,onAction}){

@@ -1,15 +1,19 @@
+import CallCard from '../../components/service/CallCard.jsx';
+import OrderCard from '../../components/orders/OrderCard.jsx';
+import {formatDateTime} from '../../services/dates/format-date.js';
 import {orderItemsTotal} from '../../services/orders/order-pricing.js';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import {money} from '../../../../public/shared/formatting.js';
 
 function CallRow({call,onAction,canManage}){
-  return <article className="row"><div className="row-main"><div className="row-title">Mesa {call.table_number} · {call.tab_code} <StatusBadge status={call.status}/></div><div className="row-sub">{call.message} · {call.created_at?new Date(`${call.created_at.replace(' ','T')}Z`).toLocaleString('pt-BR')+' · ':''}Responsável: {call.assigned_name||'equipe'}{call.claimed_name?` · Atendendo: ${call.claimed_name}`:''}</div></div>{canManage&&<div className="row-actions">{call.status==='open'&&<button className="button small" onClick={()=>onAction(call,'claim')}>Assumir</button>}{call.status!=='done'&&<button className="button small ghost" onClick={()=>onAction(call,'done')}>Concluir</button>}</div>}</article>;
+  const description=<div className="row-sub">{call.message} · {formatDateTime(call.created_at)}{call.created_at?' · ':''}Responsável: {call.assigned_name||'equipe'}{call.claimed_name?` · Atendendo: ${call.claimed_name}`:''}</div>;
+  const actions=canManage&&<>{call.status==='open'&&<button className="button small" onClick={()=>onAction(call,'claim')}>Assumir</button>}{call.status!=='done'&&<button className="button small ghost" onClick={()=>onAction(call,'done')}>Concluir</button>}</>;
+  return <CallCard call={call} description={description} actions={actions}/>;
 }
-
 function OrderRow({order}){
   const total=orderItemsTotal(order.items);
-  return <article className="row"><div className="row-main"><div className="row-title">Pedido #{order.id} · Mesa {order.table_number} · {order.tab_code} <StatusBadge status={order.status}/></div><div className="row-sub">{order.items.map(item=>`${item.quantity}× ${item.name}`).join(' · ')}{total?` · ${money(total)}`:''}</div></div></article>;
+  return <OrderCard title={`Pedido #${order.id} · Mesa ${order.table_number} · ${order.tab_code}`} status={order.status}><div className="row-sub">{order.items.map(item=>`${item.quantity}× ${item.name}`).join(' · ')}{total?` · ${money(total)}`:''}</div></OrderCard>;
 }
 
 export default function StaffOverviewPage({data,onView,onAction}){

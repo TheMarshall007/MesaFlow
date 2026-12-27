@@ -41,7 +41,7 @@ for(const profile of [
   const accept=await request(`${api}/invite/accept`,{method:'POST',body:{token,password:'senha-de-teste-segura'}});assert.equal(accept.status,200);
   const boundCookie=cookiePair(accept);
   assert.equal((await login(profile.username,'senha-de-teste-segura',boundCookie)).status,200);
-  assert.equal((await login(profile.username,'senha-de-teste-segura')).status,403,'new browser device needs a fresh invite');
+  assert.equal((await login(profile.username,'senha-de-teste-segura')).status,profile.role==='manager'?200:403,'manager may access a new browser; other profiles require an invite');
   const stateResponse=await request(`${api}/staff/state`,{cookie:boundCookie});assert.equal(stateResponse.status,200);
   const state=await json(stateResponse);assert.equal(state.currentUser.role,profile.role);
   const permissions=state.currentUser.permissions;

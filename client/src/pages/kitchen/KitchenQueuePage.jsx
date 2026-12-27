@@ -1,3 +1,4 @@
+import OrderCard from '../../components/orders/OrderCard.jsx';
 import {useModalActions} from '../../components/ui/ModalProvider.jsx';
 import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
 import {useCallback,useEffect,useMemo,useState} from 'react';
@@ -26,13 +27,13 @@ function OrderActions({order,permissions,onStatus}){
   return <div className="row-actions">{buttons.map(([status,label])=><button className={`button small ${status==='cancelled'?'ghost':''}`} type="button" key={status} onClick={()=>onStatus(order,status)}>{label}</button>)}</div>;
 }
 
-function OrderCard({order,items,permissions,onStatus,partial=false}){
-  return <article className="row kitchen-order-list-row"><div className="row-main"><div className="row-title">Mesa {order.table_number} · {order.tab_code} <span className={`status ${order.status}`}>{statusLabels[order.status]||order.status}</span></div>
+function KitchenOrderCard({order,items,permissions,onStatus,partial=false}){
+  return <OrderCard className="row kitchen-order-list-row" title={`Mesa ${order.table_number} · ${order.tab_code}`} statusContent={<span className={`status ${order.status}`}>{statusLabels[order.status]||order.status}</span>} actions={<OrderActions order={order} permissions={permissions} onStatus={onStatus}/>} >
     <div className="row-sub">{items.map(item=><span key={item.id}>{item.quantity}× {item.name}{item.promoFreeQuantity?` · ${item.promoFreeQuantity} cortesia`:''}</span>)} · {new Date(order.created_at.replace(' ','T')+'Z').toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</div>
     {items.map(item=>item.note&&<div className="row-sub" key={`${item.id}-note`}>Observação: {item.note}</div>)}
     <div className="kitchen-order-elapsed" role="timer" aria-label={`Tempo neste estado: ${elapsedLabel(order.updated_at)}`}>Neste estado · {elapsedLabel(order.updated_at)}</div>
     {partial&&<div className="row-sub kitchen-order-group-note">Este pedido também contém itens agrupados; as ações mudam o pedido inteiro.</div>}
-  </div><OrderActions order={order} permissions={permissions} onStatus={onStatus}/></article>;
+  </OrderCard>;
 }
 
 function BatchCard({batch,permissions,onStatus,prioritizeOldest,ordersWithIndividualItems}){
@@ -111,7 +112,7 @@ export default function KitchenQueuePage({slug,initialState}){
         const entries=getKitchenLaneEntries(stageOrders,grouping,prioritizeOldest);
         const ordersWithIndividualItems=new Set(entries.filter(entry=>entry.kind==='order').map(entry=>entry.order.id));
         return <section className="kitchen-stage panel" key={status}><header className="kitchen-stage-heading"><h2>{label}</h2><span>{stageOrders.length} pedidos</span></header>
-          {!entries.length?<p className="empty">Nenhum pedido nesta etapa.</p>:<div className="kitchen-stage-entries">{entries.map(entry=>entry.kind==='batch'?<BatchCard key={entry.key} batch={entry.batch} permissions={permissions} onStatus={changeStatus} prioritizeOldest={prioritizeOldest} ordersWithIndividualItems={ordersWithIndividualItems}/>:<OrderCard key={entry.key} order={entry.order} items={entry.items} permissions={permissions} onStatus={changeStatus} partial={grouping.enabled&&entry.items.length<entry.order.items.length}/>)}</div>}
+          {!entries.length?<p className="empty">Nenhum pedido nesta etapa.</p>:<div className="kitchen-stage-entries">{entries.map(entry=>entry.kind==='batch'?<BatchCard key={entry.key} batch={entry.batch} permissions={permissions} onStatus={changeStatus} prioritizeOldest={prioritizeOldest} ordersWithIndividualItems={ordersWithIndividualItems}/>:<KitchenOrderCard key={entry.key} order={entry.order} items={entry.items} permissions={permissions} onStatus={changeStatus} partial={grouping.enabled&&entry.items.length<entry.order.items.length}/>)}</div>}
         </section>;
       })}</div>
       <p className="footer-note">Avançar o preparo e confirmar a entrega dependem das permissões da equipe.</p>
