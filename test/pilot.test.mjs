@@ -343,3 +343,23 @@ test('login permite novo navegador ao gerente e exige convite para os demais',as
   const state=await request('/api/restaurants/koi-sushi/staff/state',{cookie:managerCookie});
   assert.ok(state.data.devices.every(device=>device.label!=='Rótulo falsificado'));
 });
+
+test('configuração de tempo por restaurante exige gestão',async()=>{
+  const path='/api/restaurants/koi-sushi/staff';
+  const initial=await request(path+'/state',{cookie:managerCookie});
+  const original=initial.data.orderTiming;
+  const changed={...original,showElapsed:false,stages:{...original.stages,new:{warningMinutes:4,lateMinutes:8}}};
+  try{
+    const denied=await request(path+'/order-timing',{method:'PATCH',cookie:kitchenCookie,body:changed});
+    assert.equal(denied.response.status,403);
+    const invalid=await request(path+'/order-timing',{method:'PATCH',cookie:managerCookie,body:{...changed,stages:{...changed.stages,new:{warningMinutes:8,lateMinutes:4}}}});
+    assert.equal(invalid.response.status,400);
+    const saved=await request(path+'/order-timing',{method:'PATCH',cookie:managerCookie,body:changed});
+    assert.equal(saved.response.status,200);
+    const kitchen=await request(path+'/state',{cookie:kitchenCookie});
+    assert.deepEqual(kitchen.data.orderTiming,changed);
+  }finally{
+    const restored=await request(path+'/order-timing',{method:'PATCH',cookie:managerCookie,body:original});
+    assert.equal(restored.response.status,200);
+  }
+});

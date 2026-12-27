@@ -1,3 +1,4 @@
+import {readOrderTiming} from './features/orders/order-timing-settings.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -137,6 +138,11 @@ CREATE TABLE IF NOT EXISTS restaurant_qr_settings (
   show_menu INTEGER NOT NULL DEFAULT 1, show_prices INTEGER NOT NULL DEFAULT 1,
   show_items INTEGER NOT NULL DEFAULT 1, show_total INTEGER NOT NULL DEFAULT 1,
   allow_orders INTEGER NOT NULL DEFAULT 1, allow_calls INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS order_timing_settings (
+  restaurant_id INTEGER PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
+  settings_json TEXT NOT NULL, updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS kitchen_grouping_settings (
   restaurant_id INTEGER PRIMARY KEY REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -410,5 +416,5 @@ export function safeRestaurantState(restaurantId) {
     t.code AS tab_code,t.table_id,d.number AS table_number FROM physical_cards c
     LEFT JOIN tabs t ON t.id=c.assigned_tab_id LEFT JOIN dining_tables d ON d.id=t.table_id
     WHERE c.restaurant_id=? AND c.archived_at IS NULL ORDER BY c.id`).all(restaurantId);
-  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings,cards,kitchenGrouping:{enabled:Boolean(kitchenGrouping?.enabled),updatedAt:kitchenGrouping?.updated_at??null,eligibleProductIds:groupableProductIds}};
+  return {restaurant,tables,tabs,categories,products,promotions,orders,calls,arrivals,staff,qrSettings,cards,orderTiming:readOrderTiming(db,restaurantId),kitchenGrouping:{enabled:Boolean(kitchenGrouping?.enabled),updatedAt:kitchenGrouping?.updated_at??null,eligibleProductIds:groupableProductIds}};
 }

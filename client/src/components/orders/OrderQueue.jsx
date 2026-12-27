@@ -4,7 +4,7 @@ import {getKitchenLaneEntries,kitchenGroupingSummary} from '../../services/kitch
 
 const stages=[['new','Novo'],['preparing','Preparando'],['ready','Pronto']];
 
-export default function OrderQueue({orders,eligibleProductIds=[],preferences,onPreferencesChange,permissions,onStatus,allowGrouping=true,toolbarExtra}){
+export default function OrderQueue({orders,eligibleProductIds=[],preferences,onPreferencesChange,permissions,onStatus,timing,allowGrouping=true,toolbarExtra}){
   const [,setTick]=useState(0);
   useEffect(()=>{const timer=setInterval(()=>setTick(tick=>tick+1),1000);return ()=>clearInterval(timer);},[]);
   const grouping=useMemo(()=>({enabled:allowGrouping&&preferences.grouped,eligibleProductIds}),[allowGrouping,preferences.grouped,eligibleProductIds]);
@@ -31,8 +31,8 @@ export default function OrderQueue({orders,eligibleProductIds=[],preferences,onP
     <div className={preferences.view==='kanban'?'kitchen-kanban':'kitchen-list'}>{lanes.map(({status,label,stageOrders,entries,individual})=>{
       return <section className="kitchen-stage panel" key={status}><header className="kitchen-stage-heading"><h2>{label}</h2><span>{stageOrders.length} pedidos</span></header>
         {!entries.length?<p className="empty">Nenhum pedido nesta etapa.</p>:<div className="kitchen-stage-entries">{entries.map(entry=>entry.kind==='batch'
-          ?<BatchCard key={entry.key} batch={entry.batch} permissions={permissions} onStatus={onStatus} prioritizeOldest={preferences.prioritizeOldest} ordersWithIndividualItems={individual}/>
-          :<KitchenOrderCard key={entry.key} order={entry.order} items={entry.items} permissions={permissions} onStatus={onStatus} partial={grouping.enabled&&entry.items.length<entry.order.items.length}/>)}</div>}
+          ?<BatchCard key={entry.key} batch={entry.batch} timing={timing} permissions={permissions} onStatus={onStatus} prioritizeOldest={preferences.prioritizeOldest} ordersWithIndividualItems={individual}/>
+          :<KitchenOrderCard key={entry.key} order={entry.order} items={entry.items} timing={timing} permissions={permissions} onStatus={onStatus} partial={grouping.enabled&&entry.items.length<entry.order.items.length}/>)}</div>}
       </section>;
     })}</div>
   </>;

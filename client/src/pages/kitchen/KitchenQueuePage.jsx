@@ -39,7 +39,7 @@ export default function KitchenQueuePage({slug,initialState}){
     const stream=new EventSource(`${staffPath(slug)}/events`);
     const refresh=()=>load().catch(error=>notify(error.message,{type:'error'}));
     const recoveryPoll=setInterval(refresh,10000);
-    stream.addEventListener('orders_changed',refresh);stream.addEventListener('calls_changed',refresh);stream.addEventListener('kitchen_grouping_changed',refresh);
+    stream.addEventListener('orders_changed',refresh);stream.addEventListener('calls_changed',refresh);stream.addEventListener('kitchen_grouping_changed',refresh);stream.addEventListener('order_timing_changed',refresh);
     return ()=>{stream.close();clearInterval(recoveryPoll);};
   },[load,slug]);
 
@@ -58,7 +58,7 @@ export default function KitchenQueuePage({slug,initialState}){
     <header className="topbar"><a className="wordmark" href={`/r/${encodeURIComponent(slug)}/equipe`}><span className="mark">M</span><span>{data.restaurant.name}</span></a><div className="top-meta"><span className="live-dot"/><span>Fila da cozinha ao vivo</span><button className="text-button" onClick={async()=>{try{await requestJson(`${staffPath(slug)}/logout`,{method:'POST'});location.assign(`/r/${encodeURIComponent(slug)}/equipe`);}catch(error){notify(error.message,{type:'error'});}}}>Sair</button></div></header>
     <main className="page kitchen-page"><section className="hero"><div><p className="eyebrow">COZINHA · {data.restaurant.name}</p><h1>Fila de preparo.</h1><p>Pedidos ativos, agrupados por estado.</p></div></section>
       <OrderQueue orders={data.orders} eligibleProductIds={grouping.eligibleProductIds} preferences={preferences} onPreferencesChange={setPreferences}
-        permissions={permissions} onStatus={changeStatus} allowGrouping={Boolean(permissions.kitchenQueue)}
+        permissions={permissions} onStatus={changeStatus} timing={data.orderTiming} allowGrouping={Boolean(permissions.kitchenQueue)}
         toolbarExtra={permissions.kitchenQueue&&!permissions.manageSettings?<button type="button" className="button small ghost" onClick={()=>setSuggesting(true)}>Sugerir produto</button>:null}/>
       <p className="footer-note">Avançar o preparo e confirmar a entrega dependem das permissões da equipe.</p>
     </main>

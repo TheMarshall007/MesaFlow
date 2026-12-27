@@ -56,7 +56,7 @@ function ManagedOrderQueue({slug,data,onRefresh}){
       <PanelHeader><div><p className="eyebrow">GESTÃO DO SALÃO</p><h2>Pedidos em andamento</h2><p className="subtle">As opções de visualização são pessoais.</p></div></PanelHeader>
       {busy&&<p role="status">Atualizando pedido…</p>}
       <OrderQueue orders={data.orders} eligibleProductIds={grouping.eligibleProductIds} preferences={preferences}
-        onPreferencesChange={setPreferences} permissions={busy?{}:permissions} onStatus={changeStatus}/>
+        onPreferencesChange={setPreferences} permissions={busy?{}:permissions} onStatus={changeStatus} timing={data.orderTiming}/>
     </section>
     {history.length>0&&<details className="panel"><summary>Pedidos concluídos ou cancelados ({history.length})</summary><div className="rows">{history.slice(0,30).map(order=>
       <OrderCard key={order.id} className="row staff-order-row" title={`Pedido #${order.id} · Mesa ${order.table_number} · ${order.tab_code}`} status={order.status}>

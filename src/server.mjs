@@ -1,3 +1,4 @@
+import {validateOrderTiming,saveOrderTiming} from './features/orders/order-timing-settings.mjs';
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
@@ -235,11 +236,11 @@ function publishOrderChange(restaurantId,tabId) {
   }
   for(const stream of customerCallStreams.get(tabId)??[])stream.res.write('event: orders_changed\ndata: {}\n\n');
 }
-function publishKitchenGroupingChange(restaurantId) {
+function publishKitchenGroupingChange(restaurantId,eventName='kitchen_grouping_changed') {
   for(const stream of callStreams.get(restaurantId)??[]) {
     const user=auth(stream.req,restaurantId);
     if(!user) { stream.res.end(); continue; }
-    if(can(user,'viewOrders')||can(user,'kitchenQueue')||can(user,'manageSettings'))stream.res.write('event: kitchen_grouping_changed\ndata: {}\n\n');
+    if(can(user,'viewOrders')||can(user,'kitchenQueue')||can(user,'manageSettings'))stream.res.write('event: '+eventName+'\ndata: {}\n\n');
   }
 }
 function openCustomerCallStream(req,res,tab) {
@@ -371,8 +372,15 @@ const server=createServer(async(req,res)=>{
         if(await teamAccessRoutes(req,res,{route:m[2],method:req.method,restaurant}))return;
         if(m[2].startsWith('staff')) {
           const sub=m[2].slice('staff'.length),user=requireStaff(req,res,restaurant); if(!user) return;
-          const requiredPermission=sub==='/qr-settings'||sub==='/brand'?'manageSettings':sub==='/products'||/^\/products\//.test(sub)?'manageProducts':sub==='/promotions'||/^\/promotions\//.test(sub)?'managePromotions':sub==='/users'||/^\/users\//.test(sub)||sub==='/roles'||/^\/roles\//.test(sub)||/^\/devices\//.test(sub)?'manageTeam':sub==='/tables'||/^\/cards\/\d+$/.test(sub)||/^\/cards\/\d+\/active$/.test(sub)||/^\/cards\/\d+\/qr\.svg$/.test(sub)||/^\/tables\/\d+\/qr\.svg$/.test(sub)?'manageTables':null;
+          const requiredPermission=sub==='/qr-settings'||sub==='/brand'||sub==='/order-timing'?'manageSettings':sub==='/products'||/^\/products\//.test(sub)?'manageProducts':sub==='/promotions'||/^\/promotions\//.test(sub)?'managePromotions':sub==='/users'||/^\/users\//.test(sub)||sub==='/roles'||/^\/roles\//.test(sub)||/^\/devices\//.test(sub)?'manageTeam':sub==='/tables'||/^\/cards\/\d+$/.test(sub)||/^\/cards\/\d+\/active$/.test(sub)||/^\/cards\/\d+\/qr\.svg$/.test(sub)||/^\/tables\/\d+\/qr\.svg$/.test(sub)?'manageTables':null;
           if(requiredPermission&&!can(user,requiredPermission))return fail(res,403,'Sem permissão para esta função');
+          if(req.method==='PATCH'&&sub==='/order-timing'){
+            const settings=validateOrderTiming(await body(req));
+            if(!settings)return fail(res,400,'Informe limites válidos em minutos, com atenção antes do atraso.');
+            saveOrderTiming(db,restaurant.id,user.id,settings);
+            publishKitchenGroupingChange(restaurant.id,'order_timing_changed');
+            return send(res,200,{ok:true,orderTiming:settings});
+          }
           if(await kitchenGroupingRoutes(req,res,{sub,restaurant,user}))return;
           if(req.method==='GET'&&(m=sub.match(/^\/tables\/(\d+)\/qr\.svg$/))) {
 

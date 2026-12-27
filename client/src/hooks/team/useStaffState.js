@@ -23,7 +23,7 @@ export default function useStaffState(slug,initialState){
     const onFocusOut=()=>setTimeout(flush,0);
     const onVisibility=()=>{if(!document.hidden)flush();};
     const recoveryPoll=setInterval(reload,10000);
-    for(const name of ['orders_changed','calls_changed','kitchen_grouping_changed'])events.addEventListener(name,reload);
+    for(const name of ['orders_changed','calls_changed','kitchen_grouping_changed','order_timing_changed'])events.addEventListener(name,reload);
     document.addEventListener('focusout',onFocusOut);document.addEventListener('visibilitychange',onVisibility);
     return ()=>{events.close();clearInterval(recoveryPoll);document.removeEventListener('focusout',onFocusOut);document.removeEventListener('visibilitychange',onVisibility);};
   },[refresh,slug]);
