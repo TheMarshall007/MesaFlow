@@ -1,0 +1,9 @@
+.order-timing-form{display:grid;gap:18px}
+.order-timing-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.order-timing-form .order-timing-fields{display:grid;align-content:start;gap:14px;min-width:0;margin:0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#1b1c19}
+.order-timing-form .order-timing-fields legend{padding:0 6px;color:var(--gold2);font-size:14px}
+.order-timing-form .field{min-width:0;font-size:13px;font-weight:600}
+.order-timing-form .field input{font-weight:400}
+.order-timing-form .settings-form-footer{width:100%}
+@media(max-width:1050px){.order-timing-stages{grid-template-columns:minmax(0,1fr)}.order-timing-form .order-timing-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.order-timing-form .order-timing-fields{grid-template-columns:minmax(0,1fr)}}
