@@ -103,3 +103,5 @@
 
 .shared-modal-overlay .field-error{color:#f3a098;font-size:12px;font-weight:500;line-height:1.4}
 .shared-modal-overlay [aria-invalid="true"]{border-color:#e18178}
+
+.card-qr-dialog .card-qr-image{display:block;width:min(100%,320px);height:auto;margin:0 auto;border-radius:8px}
