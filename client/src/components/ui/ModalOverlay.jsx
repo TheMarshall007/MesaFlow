@@ -1,4 +1,7 @@
-import {createElement,useEffect,useRef} from 'react';
+import {Children,createElement,isValidElement,useEffect,useRef} from 'react';
+import DialogHeader from './DialogHeader.jsx';
+import DialogActions from './DialogActions.jsx';
+import DialogTotal from './DialogTotal.jsx';
 import {createPortal} from 'react-dom';
 import './modal.css';
 
@@ -38,5 +41,19 @@ export default function ModalOverlay({children,onDismiss}){
 }
 
 export function ModalCard({as:Element='section',children,...props}){
+  const parts=Children.toArray(children).filter(part=>part!=='');
+  // O cabeçalho identifica os cartões que usam a estrutura compartilhada.
+  if(isValidElement(parts[0])&&parts[0].type===DialogHeader){
+    const isFooter=part=>isValidElement(part)&&(part.type===DialogActions||part.type===DialogTotal||
+      part.type==='footer'||part.props['data-modal-footer']||(part.type==='button'&&String(part.props.className||'').includes('button')));
+    let footerAt=parts.length;
+    while(footerAt>1&&isFooter(parts[footerAt-1]))footerAt--;
+    return createElement(Element,{role:'dialog','aria-modal':true,...props,'data-modal-layout':'scroll'},
+      <div className="modal-card-header">{parts[0]}</div>,
+      <div className="modal-card-scroll" role="region" aria-label="Conteúdo da janela" tabIndex={0}>
+        <div className="modal-card-content">{parts.slice(1,footerAt)}</div>
+      </div>,
+      footerAt<parts.length&&<div className="modal-card-footer">{parts.slice(footerAt)}</div>);
+  }
   return createElement(Element,{role:'dialog','aria-modal':true,...props},children);
 }

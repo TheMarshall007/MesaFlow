@@ -102,16 +102,20 @@ export default function CustomerOrderingPage({route}){
       <p className="subtle">Confira suas escolhas antes de enviar à cozinha.</p>
       <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <OrderLine className="cart-item review-line" key={item.key}>
         {item.product.imageUrl&&<img className="review-product-image" src={item.product.imageUrl} alt=""/>}<div className="review-line-details">
-        <strong className="review-product-name">{item.product.name}</strong><small>{item.options.map(o=>`${o.group}: ${o.value}`).join(' · ')||'Sem opções'}</small>
+        <div className="review-line-heading"><strong className="review-product-name">{item.product.name}</strong>
+          {showPrice&&<strong className="review-line-price">{line?money(line.lineTotalCents):'Calculando…'}</strong>}</div>
+        <small>{item.options.map(o=>`${o.group}: ${o.value}`).join(' · ')||'Sem opções'}</small>
         {!!line?.freeQuantity&&<small className="dish-benefit">{line.freeQuantity} como cortesia · {line.promotionName||'Promoção da casa'}</small>}
-        <QuantityStepper quantity={item.quantity} onDecrease={()=>updateCart(item.key,{quantity:item.quantity-1})} onIncrease={()=>updateCart(item.key,{quantity:item.quantity+1})}>
-          <button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></QuantityStepper>
         <input className="note-input" aria-label={`Observação para ${item.product.name}`} maxLength={240} value={item.note} onChange={e=>updateCart(item.key,{note:e.target.value})} placeholder="Observação opcional"/>
-      </div>{showPrice&&<strong className="review-line-price">{line?money(line.lineTotalCents):'Calculando…'}</strong>}</OrderLine>;})}</div>
-      {showTotal&&<DialogTotal label="Total estimado" value={estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Indisponível':'Calculando…'}/>}
+        <div className="review-line-controls"><span>Quantidade</span>
+          <QuantityStepper quantity={item.quantity} onDecrease={()=>updateCart(item.key,{quantity:item.quantity-1})} onIncrease={()=>updateCart(item.key,{quantity:item.quantity+1})}/>
+          <button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button>
+        </div>
+      </div></OrderLine>;})}</div>
+      <div data-modal-footer="true">{showTotal&&<DialogTotal label="Total estimado" value={estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Indisponível':'Calculando…'}/>}
       {estimate?.error&&<><p role="alert" className="error-message">{estimate.error}</p><button type="button" className="button ghost" onClick={()=>setEstimateRetry(v=>v+1)}>Tentar novamente</button></>}
       {orderError&&<p role="alert" className="error-message">{orderError}</p>}
-      <button type="submit" className="button primary full" disabled={sending||!items.length||!estimate||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button>
+      <button type="submit" className="button primary full" disabled={sending||!items.length||!estimate||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button></div>
     </ModalCard></ModalOverlay>}
   </div>;
 }

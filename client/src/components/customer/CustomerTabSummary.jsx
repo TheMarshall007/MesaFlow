@@ -1,6 +1,5 @@
 import ModalOverlay,{ModalCard} from '../ui/ModalOverlay.jsx';
 import DialogHeader from '../ui/DialogHeader.jsx';
-import DialogScrollRegion from '../ui/DialogScrollRegion.jsx';
 import CustomerTabTotals from './CustomerTabTotals.jsx';
 import {money} from '../../../../public/shared/formatting.js';
 import {itemBenefit,summarizeBenefits} from '../../services/customer/customer-benefits.js';
@@ -13,7 +12,7 @@ export default function CustomerTabSummary({customer,tab,onClose}){
     <DialogHeader id="customer-tab-title" title="Minha comanda" onClose={onClose}/>
     <div className="customer-tab-meta"><span>Mesa <b>{String(tab.tableNumber).padStart(2,'0')}</b> · Comanda <b>{tab.code}</b></span><span className="customer-badge is-ready">{tab.status==='closed'?'Encerrada':'Aberta'}</span></div>
     <p className="subtle">Acompanhe os itens enviados e o total da mesa.</p>
-    <div className="customer-tab-lines"><DialogScrollRegion label="Itens da comanda">
+    <div className="customer-tab-lines">
       {showItems&&customer.orders.map(order=><section className="customer-tab-order" key={order.id}>
         <p className="eyebrow">Pedido #{order.id}</p>
         {order.items.map((item,index)=>{
@@ -36,7 +35,7 @@ export default function CustomerTabSummary({customer,tab,onClose}){
         })}
       </section>)}
       {showItems&&!customer.orders.length&&<p className="subtle">Ainda não há pedidos nesta comanda.</p>}
-    </DialogScrollRegion></div>
-    {showTotal&&customer.totalCents!=null&&<CustomerTabTotals total={customer.totalCents} benefits={benefits} showBreakdown={showItems&&showPrice}/>}
+    </div>
+    {showTotal&&customer.totalCents!=null&&<div data-modal-footer="true"><CustomerTabTotals total={customer.totalCents} benefits={benefits} showBreakdown={showItems&&showPrice}/></div>}
   </ModalCard></ModalOverlay>;
 }

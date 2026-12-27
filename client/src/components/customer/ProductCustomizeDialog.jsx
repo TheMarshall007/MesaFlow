@@ -22,7 +22,7 @@ export default function ProductCustomizeDialog({product,promotion,showPrice,onCl
       <label className="field">Observação opcional<textarea maxLength={240} value={note} onChange={e=>setNote(e.target.value)} placeholder="Ex.: limão separado"/></label>
     </div>
     <div className="customize-quantity"><strong>Quantidade</strong><QuantityStepper quantity={quantity} onDecrease={()=>setQuantity(q=>Math.max(1,q-1))} onIncrease={()=>setQuantity(q=>Math.min(30,q+1))}/></div>
-    <div className="customize-actions"><button className="button primary full" type="submit">Adicionar ao carrinho</button>
+    <div className="customize-actions" data-modal-footer="true"><button className="button primary full" type="submit">Adicionar ao carrinho</button>
       <small>Revise o carrinho antes de enviar o pedido à cozinha.</small></div>
   </ModalCard></ModalOverlay>;
 }
