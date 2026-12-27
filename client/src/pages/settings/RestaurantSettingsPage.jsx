@@ -5,7 +5,6 @@ import StaffRolesSettings from './StaffRolesSettings.jsx';
 import ManagementPanel from '../../components/ui/ManagementPanel.jsx';
 import OrderTimingSettings from '../../components/settings/OrderTimingSettings.jsx';
 import {useNotifications} from '../../components/ui/NotificationProvider.jsx';
-import PanelHeader from '../../components/ui/PanelHeader.jsx';
 import FormField from '../../components/ui/FormField.jsx';
 import CheckboxField from '../../components/ui/CheckboxField.jsx';
 import BrandPreview from '../../components/settings/BrandPreview.jsx';
@@ -49,7 +48,7 @@ export default function RestaurantSettingsPage({slug,data,onRefresh,rolesOnly=fa
   async function archiveCard(card){if(!(await confirmModal(`Arquivar o cartão ${card.code}? O QR será invalidado.`)))return;setSaving(true);try{await requestJson(staffApiPath(slug,`/cards/${card.id}`),{method:'DELETE'});notify('Cartão arquivado.');await onRefresh();}catch(error){notify(error.message,{type:'error'});}finally{setSaving(false);}}
   async function decideRecommendation(recommendation,decision){setSaving(true);try{await requestJson(staffApiPath(slug,`/kitchen-grouping/recommendations/${recommendation.id}`),{method:'PATCH',body:JSON.stringify({decision})});notify(decision==='approved'?'Recomendação aprovada.':'Recomendação recusada.');await onRefresh();}catch(error){notify(error.message,{type:'error'});}finally{setSaving(false);}}
   async function toggleGroupable(product,enabled){setSaving(true);try{await requestJson(staffApiPath(slug,`/kitchen-grouping/products/${product.id}`),{method:'PATCH',body:JSON.stringify({enabled})});await onRefresh();}catch(error){notify(error.message,{type:'error'});}finally{setSaving(false);}}
-  return <div className="settings-page"><PanelHeader><div><p className="eyebrow">GERÊNCIA</p><h2>Configurações</h2><p className="subtle">Ajuste o QR, regras por mesa, agrupamento e identidade da casa.</p></div></PanelHeader>
+  return <ManagementPanel type="settings" className="settings-page" eyebrow="GERÊNCIA" title="Configurações" description="Ajuste o QR, regras por mesa, agrupamento e identidade da casa.">
     <div className="settings-layout">
       <SettingsNavigation section={section} onSelect={setSection} rolesOnly={rolesOnly} canManageTeam={Boolean(data.currentUser.permissions?.manageTeam)} showGrouping={Boolean(data.kitchenGrouping?.eligibleProductIds)}/>
       <div className="settings-content">
@@ -62,5 +61,5 @@ export default function RestaurantSettingsPage({slug,data,onRefresh,rolesOnly=fa
       <SettingsSection section="brand" active={section==='brand'} onEdit={markDirty}><ManagementPanel type="settingsBrand" heading="h3" className="settings-section" id="settings-brand" eyebrow={"WHITE LABEL"} title={"Marca do restaurante"} description={"A cor de destaque se aplica a títulos, botões e realces no cliente e na equipe após salvar."}><form className="grid" onSubmit={saveBrand}><BrandPreview name={brand.name} color={brand.primaryColor} logoUrl={brand.logoUrl}/><FormField>Nome<input required maxLength="120" value={brand.name} onChange={event=>setBrand(current=>({...current,name:event.target.value}))}/></FormField><FormField>Cor principal<input type="color" value={brand.primaryColor} onChange={event=>setBrand(current=>({...current,primaryColor:event.target.value}))}/></FormField><FormField>URL do logotipo<input value={brand.logoUrl} onChange={event=>setBrand(current=>({...current,logoUrl:event.target.value}))} placeholder="https://…"/></FormField><div className="row-actions settings-actions"><button className="button primary" disabled={saving}>Salvar identidade</button></div></form></ManagementPanel></SettingsSection>
       </div>
     </div>
-  </div>;
+  </ManagementPanel>;
 }

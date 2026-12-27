@@ -56,3 +56,11 @@ test('opções QR usam campos acessíveis e cartões inativos não exibem zero',
   assert.equal(screen.getByText('Inativo').closest('article').textContent.includes('0Mesa'),false);
   assert.equal(Boolean(screen.getByText('Inativo').closest('article').querySelector('.row-sub')),false);
 });
+
+test('configurações usam o painel de gestão compartilhado',()=>{
+  mount();
+  const panel=document.querySelector('[data-panel-type=settings]');
+  assert.equal(Boolean(panel),true);
+  assert.equal(within(panel).getByRole('heading',{name:'Configurações'}).textContent,'Configurações');
+  assert.equal(within(panel).getByText('GERÊNCIA').textContent,'GERÊNCIA');
+});
