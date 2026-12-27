@@ -97,3 +97,19 @@ test('conclusão permanece visível por até 15 segundos',()=>{
   assert.equal(completedCallDelay({status:'done',updated_at:'2026-12-26 10:00:00'},now+16000),0);
   assert.equal(completedCallDelay({status:'claimed'},now),null);
 });
+
+test('comanda explica a cortesia e a economia do festival',async()=>{
+  const customer=fixture();
+  customer.orders=[{id:1,status:'new',items:[{id:1,name:'Temaki salmão',quantity:7,unitPriceCents:3290,promoFreeQuantity:4,promoDiscountQuantity:0,promotionName:'Festival da casa'}]}];
+  customer.totalCents=9870;
+  globalThis.fetch=async()=>response(customer);
+  const view=render(React.createElement(Page,{route:{slug:'koi',token:'token'}}));
+  try{
+    await screen.findByRole('button',{name:'Minha comanda'});
+    fireEvent.click(screen.getByRole('button',{name:'Minha comanda'}));
+    const dialog=screen.getByRole('dialog',{name:'Minha comanda'});
+    assert.ok(within(dialog).getByText(/Festival da casa/));
+    assert.ok(within(dialog).getByText(/4 de 7 como cortesia/));
+    assert.ok(within(dialog).getByText(/Benefícios do festival/));
+  }finally{view.unmount();cleanup();}
+});
