@@ -82,7 +82,7 @@
 .modal-card-scroll:focus-visible{outline:1px solid #b29458;outline-offset:-2px}
 .modal-card-content{display:flex;flex-direction:column;gap:12px;padding-block:2px 12px}
 .modal-card-footer{display:flex;flex-direction:column;gap:12px;padding-top:12px}
-.modal-card-footer>.row-actions{margin:0}
+.modal-card-footer>.row-actions{margin:0;justify-content:flex-end;flex-wrap:wrap}
 .customer-tab-dialog>.modal-card-scroll{flex:1 1 auto}
 @media(max-width:620px){
   .shared-modal-overlay>.dialog-card[data-modal-layout="scroll"]{--modal-inset:16px;--modal-scroll-gap:10px}
@@ -91,12 +91,10 @@
 .shared-modal-overlay>.dialog-card[data-modal-layout="scroll"]>.modal-card-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}
 
 .team-editor-dialog .modal-card-header>.field{margin-top:16px}
-.team-editor-dialog .modal-card-footer>.row-actions{justify-content:flex-end;flex-wrap:wrap}
 .team-editor-dialog .permission-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:12px}
 .team-editor-dialog .permission-list legend{padding:0 6px;color:var(--gold2)}
 @media(max-width:520px){.team-editor-dialog .permission-list{grid-template-columns:minmax(0,1fr)}}
 
-.table-qr-rule-dialog .modal-card-footer>.row-actions{justify-content:flex-end;flex-wrap:wrap}
 .table-qr-rule-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:12px}
 .table-qr-rule-options legend{padding:0 6px;color:var(--gold2)}
 @media(max-width:520px){.table-qr-rule-options{grid-template-columns:minmax(0,1fr)}}
