@@ -1,3 +1,4 @@
+import FeedbackMessage from '../../components/ui/FeedbackMessage.jsx';
 import {useEffect,useMemo,useState} from 'react';
 import StaffLayout from '../../components/team/StaffLayout.jsx';
 import useStaffState,{staffApiPath} from '../../hooks/team/useStaffState.js';
@@ -32,6 +33,6 @@ export default function StaffDashboardPage({slug,initialState}){
 
   const content=activeView==='calls'?<CallsPage slug={slug} data={data} onAction={callAction} onRefresh={refresh}/>:activeView==='orders'?<StaffOrdersPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='tables'?<TableOperationsPage slug={slug} data={data} onRefresh={refresh} onSettings={()=>setActiveView('settings')}/>:activeView==='menu'?<ProductCatalogPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='promos'?<PromotionManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='team'?<TeamManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='settings'?<RestaurantSettingsPage slug={slug} data={data} onRefresh={refresh}/>:<StaffOverviewPage data={data} onView={setActiveView} onAction={callAction}/>;
   return <StaffLayout data={data} slug={slug} views={availableViews} activeView={activeView} onView={setActiveView} onLogout={logout}>
-    {notice&&<p role="status" className="kitchen-notice">{notice}</p>}{error&&<p role="alert" className="error-message">{error.message}</p>}{content}
+    {notice&&<p role="status" className="kitchen-notice">{notice}</p>}{error&&<FeedbackMessage>{error.message}</FeedbackMessage>}{content}
   </StaffLayout>;
 }

@@ -1,5 +1,7 @@
-import OrderCard from '../../components/orders/OrderCard.jsx';
 import {parseTimestamp as timestamp} from '../../services/dates/format-date.js';
+import FeedbackMessage from '../../components/ui/FeedbackMessage.jsx';
+import PanelHeader from '../../components/ui/PanelHeader.jsx';
+import OrderCard from '../../components/orders/OrderCard.jsx';
 import {useModalActions} from '../../components/ui/ModalProvider.jsx';
 import {useEffect,useState} from 'react';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
@@ -25,5 +27,5 @@ export default function StaffOrdersPage({slug,data,onRefresh}){
     const actions=<div className="row-actions">{next&&((order.status==='ready'&&permissions.markOrdersServed)||(order.status!=='ready'&&mayAdvance))&&<button className="button small" disabled={busy} onClick={()=>changeStatus(order,next[0])}>{next[1]}</button>}{permissions.cancelOrders&&order.status!=='cancelled'&&order.status!=='served'&&<button className="button small ghost" disabled={busy} onClick={()=>changeStatus(order,'cancelled')}>Cancelar</button>}</div>;
     return <OrderCard key={order.id} className="row staff-order-row" title={`Pedido #${order.id} · Mesa ${order.table_number} · ${order.tab_code}`} status={order.status} actions={actions}><div className="row-sub">Pedido às {new Date(timestamp(order.created_at)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · Neste estado {elapsed(order.updated_at,now)}</div><div className="row-sub">{order.items.map(item=>`${item.quantity}× ${item.name}${item.promoFreeQuantity?` · ${item.promoFreeQuantity} cortesia`:''}`).join(' · ')}</div>{order.items.filter(item=>item.note).map(item=><div className="row-sub" key={`note-${item.id}`}>Observação: {item.note}</div>)}</OrderCard>;
   }
-  return <><section className="panel"><header className="panel-head"><div><p className="eyebrow">COZINHA E SALÃO</p><h2>Pedidos em andamento</h2><p className="subtle">O contador mostra há quanto tempo cada pedido está no estado atual.</p></div></header>{notice&&<p role="alert" className="error-message">{notice}</p>}{active.length?active.map(orderCard):<EmptyState>Nenhum pedido em andamento.</EmptyState>}</section>{history.length>0&&<details className="panel"><summary>Pedidos concluídos ou cancelados ({history.length})</summary><div className="rows">{history.slice(0,30).map(orderCard)}</div></details>}</>;
+  return <><section className="panel"><PanelHeader><div><p className="eyebrow">COZINHA E SALÃO</p><h2>Pedidos em andamento</h2><p className="subtle">O contador mostra há quanto tempo cada pedido está no estado atual.</p></div></PanelHeader>{notice&&<FeedbackMessage>{notice}</FeedbackMessage>}{active.length?active.map(orderCard):<EmptyState>Nenhum pedido em andamento.</EmptyState>}</section>{history.length>0&&<details className="panel"><summary>Pedidos concluídos ou cancelados ({history.length})</summary><div className="rows">{history.slice(0,30).map(orderCard)}</div></details>}</>;
 }
