@@ -50,7 +50,7 @@ export default function RestaurantSettingsPage({slug,data,onRefresh,rolesOnly=fa
   async function toggleGroupable(product,enabled){setSaving(true);try{await requestJson(staffApiPath(slug,`/kitchen-grouping/products/${product.id}`),{method:'PATCH',body:JSON.stringify({enabled})});await onRefresh();}catch(error){notify(error.message,{type:'error'});}finally{setSaving(false);}}
   return <ManagementPanel type="settings" className="settings-page" eyebrow="GERÊNCIA" title="Configurações" description="Ajuste o QR, regras por mesa, agrupamento e identidade da casa.">
     <div className="settings-layout">
-      <SettingsNavigation section={section} onSelect={setSection} rolesOnly={rolesOnly} canManageTeam={Boolean(data.currentUser.permissions?.manageTeam)} showGrouping={Boolean(data.kitchenGrouping?.eligibleProductIds)}/>
+      <div className="settings-nav-column"><SettingsNavigation section={section} onSelect={setSection} rolesOnly={rolesOnly} canManageTeam={Boolean(data.currentUser.permissions?.manageTeam)} showGrouping={Boolean(data.kitchenGrouping?.eligibleProductIds)}/></div>
       <div className="settings-content">
       <SettingsSection section="roles" active={section==='roles'}>{data.currentUser.permissions?.manageTeam&&<StaffRolesSettings slug={slug} data={data} onRefresh={onRefresh}/>}</SettingsSection>
       <SettingsSection section="timing" active={section==='timing'} onEdit={markDirty}><OrderTimingSettings slug={slug} settings={data.orderTiming} onRefresh={async()=>{markSaved('timing');await onRefresh();}}/></SettingsSection>
