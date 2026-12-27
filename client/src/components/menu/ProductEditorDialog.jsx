@@ -1,3 +1,6 @@
+import DialogActions from '../ui/DialogActions.jsx';
+import FeedbackMessage from '../ui/FeedbackMessage.jsx';
+import DialogHeader from '../ui/DialogHeader.jsx';
 import PanelHeader from '../ui/PanelHeader.jsx';
 import FormField from '../ui/FormField.jsx';
 import ModalOverlay, {ModalCard} from '../ui/ModalOverlay.jsx';
@@ -31,7 +34,7 @@ export default function ProductEditorDialog({slug,product,categories,onClose,onS
     }catch(saveError){setError(saveError.message);setSaving(false);}
   }
   return <ModalOverlay onDismiss={()=>{if(!saving)onClose();}}><ModalCard as="form" className="dialog-card product-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="product-editor-title" onSubmit={submit}>
-    <button type="button" className="dialog-close" onClick={onClose} aria-label="Fechar" disabled={saving}>×</button><p className="eyebrow">CATÁLOGO</p><h2 id="product-editor-title">{product?'Editar produto':'Adicionar produto'}</h2>
+    <DialogHeader id="product-editor-title" title={product?'Editar produto':'Adicionar produto'} onClose={onClose} eyebrow="CATÁLOGO" disabled={saving}/>
     <FormField>Nome<input required maxLength={120} value={values.name} onChange={event=>update('name',event.target.value)}/></FormField>
     <FormField>Categoria<select value={values.categoryId} onChange={event=>update('categoryId',event.target.value)}><option value="">Sem categoria</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></FormField>
     <FormField>Descrição<input maxLength={240} value={values.description} onChange={event=>update('description',event.target.value)}/></FormField>
@@ -42,6 +45,6 @@ export default function ProductEditorDialog({slug,product,categories,onClose,onS
     <FormField><input type="checkbox" checked={values.sellsExtra} onChange={event=>update('sellsExtra',event.target.checked)}/> Vender unidades acima do benefício</FormField>
     <FormField>Foto do produto<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>setImage(event.target.files?.[0]||null)}/><small>JPEG, PNG ou WebP, até 8 MB.</small></FormField>
     {product?.imageUrl&&<img className="product-editor-preview" src={product.imageUrl} alt={`Foto de ${product.name}`}/>}
-    {error&&<p className="error-message" role="alert">{error}</p>}<div className="row-actions"><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving}>{saving?'Salvando…':product?'Salvar alterações':'Cadastrar produto'}</button></div>
+    {error&&<FeedbackMessage>{error}</FeedbackMessage>}<DialogActions><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving}>{saving?'Salvando…':product?'Salvar alterações':'Cadastrar produto'}</button></DialogActions>
   </ModalCard></ModalOverlay>;
 }

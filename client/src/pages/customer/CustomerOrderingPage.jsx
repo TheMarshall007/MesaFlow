@@ -1,3 +1,7 @@
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import CustomerMenu from '../../components/customer/CustomerMenu.jsx';
+import CustomerTabSummary from '../../components/customer/CustomerTabSummary.jsx';
+import DialogHeader from '../../components/ui/DialogHeader.jsx';
 import QuantityStepper from '../../components/orders/QuantityStepper.jsx';
 import OrderLine from '../../components/orders/OrderLine.jsx';
 import {pricedItemTotal as itemTotal} from '../../services/orders/order-pricing.js';
@@ -6,16 +10,8 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
 import {requestJson} from '../../services/api.js';
 import {applyBrandTheme} from '../../services/brand/applyBrandTheme.js';
-import ProductCard from '../../components/customer/ProductCard.jsx';
 
 const tabPath=(slug,token,suffix='')=>`/api/public/${encodeURIComponent(slug)}/tab/${encodeURIComponent(token)}${suffix}`;
-const orderStatusLabels={new:'Novo',preparing:'Preparando',ready:'Pronto',served:'Entregue',cancelled:'Cancelado'};
-
-function formatPromotionItem(item){
-  if(item.promoFreeQuantity)return `${item.promoFreeQuantity} de ${item.quantity} grátis${item.promotionName?` · ${item.promotionName}`:''}`;
-  if(item.promoDiscountQuantity)return `${item.promoDiscountQuantity} de ${item.quantity} com preço especial${item.promotionName?` · ${item.promotionName}`:''}`;
-  return item.promotionName?`Promoção: ${item.promotionName}`:'';
-}
 
 export default function CustomerOrderingPage({route}){
   const [customer,setCustomer]=useState(null),[cart,setCart]=useState(()=>new Map()),[estimate,setEstimate]=useState(null);
@@ -104,21 +100,15 @@ export default function CustomerOrderingPage({route}){
       {activePromotion&&<section className="promo-banner" id="featured-promo"><div className="promo-copy"><span className="promo-icon">✦</span><div><strong>{activePromotion.name}</strong><p>Hoje, {activePromotion.start_time}–{activePromotion.end_time}</p></div></div><button className="link-button" onClick={()=>document.getElementById('promo-section')?.scrollIntoView({behavior:'smooth'})}>Conferir →</button></section>}
       <p className="image-disclaimer">Fotos ilustrativas do protótipo. O restaurante pode substituí-las por imagens próprias.</p>
       <nav className="menu-cats" aria-label="Categorias do cardápio">{customer.categories.map(category=><button key={category.id} onClick={()=>document.getElementById(`cat-${category.id}`)?.scrollIntoView({behavior:'smooth'})}>{category.name}</button>)}<button onClick={()=>document.getElementById('my-tab')?.scrollIntoView({behavior:'smooth'})}>Minha comanda</button></nav>
-      {customer.categories.map(category=>{
-        const products=customer.products.filter(product=>product.category_id===category.id);
-        if(!products.length)return null;
-        return <section className="menu-section" id={`cat-${category.id}`} key={category.id}><div className="section-heading"><h2>{category.name}</h2><span>{products.length} opções</span></div><div className="product-grid">{products.map(product=><ProductCard key={product.id} product={product} promotion={discountFor(product)} onAdd={addProduct}/>)}</div></section>;
-      })}
-      {customer.promotions.length>0&&<section className="menu-section" id="promo-section"><div className="section-heading"><h2>Promoções da casa</h2><span>Para aproveitar hoje</span></div><div className="rows">{customer.promotions.map(promotion=><article className="row" key={promotion.id}><div className="row-main"><div className="row-title">{promotion.name}</div><div className="row-sub">{promotion.kind==='festival_benefit'?`${promotion.benefit_per_guest} benefício(s) por participante do festival`:'Preço especial em produtos selecionados'} · {promotion.start_time}–{promotion.end_time}</div></div><span className={`status ${promotion.active?'ready':'closed'}`}>{promotion.active?'Ativa':'Pausada'}</span></article>)}</div></section>}
-      <section className="menu-section" id="my-tab"><div className="section-heading"><h2>Sua comanda</h2><span>Atualizada ao vivo</span></div>
-        {!customer.orders.length?<div className="empty">Ainda não há pedidos nesta comanda. Escolha algo do cardápio para começar.</div>:<><div className="rows">{customer.orders.map(order=><article className="row" key={order.id}><div className="row-main"><div className="row-title">Pedido #{order.id} <span className={`status ${order.status}`}>{orderStatusLabels[order.status]||order.status}</span></div><div className="row-sub">{order.items.map(item=><span key={item.id}>{item.quantity}× {item.name}{formatPromotionItem(item)?` · ${formatPromotionItem(item)}`:''}</span>)}</div></div><strong>{money(order.items.reduce((sum,item)=>sum+itemTotal(item),0))}</strong></article>)}</div><div className="panel customer-total-panel"><div className="row-title">Festival registrado: {tab.festivalGuests} participante(s)</div><p className="subtle">O valor dos pedidos é estimado; pagamentos são feitos com a equipe do restaurante.</p><div className="cart-total"><span>Total estimado</span><span>{money(orderTotal)}</span></div></div></>}
-      </section>
+      <CustomerMenu customer={customer} discountFor={discountFor} addProduct={addProduct}/>
+      {customer.promotions.length>0&&<section className="menu-section" id="promo-section"><div className="section-heading"><h2>Promoções da casa</h2><span>Para aproveitar hoje</span></div><div className="rows">{customer.promotions.map(promotion=><article className="row" key={promotion.id}><div className="row-main"><div className="row-title">{promotion.name}</div><div className="row-sub">{promotion.kind==='festival_benefit'?`${promotion.benefit_per_guest} benefício(s) por participante do festival`:'Preço especial em produtos selecionados'} · {promotion.start_time}–{promotion.end_time}</div></div><StatusBadge status={promotion.active?"ready":"closed"} label={promotion.active?"Ativa":"Pausada"}/></article>)}</div></section>}
+      <CustomerTabSummary customer={customer} tab={tab} orderTotal={orderTotal}/>
       {customer.qr?.allow_calls&&<><button className="call-button" onClick={callStaff} disabled={calling||Boolean(customer.call)} aria-live="polite"><span className="call-indicator" aria-hidden="true">◉</span><span>{customer.call?'Chamado enviado':calling?'Enviando chamado…':'Chamar um atendente'}</span></button>{notice&&<p className="call-state" role="status">{notice}</p>}</>}
       <p className="footer-note">Seus pedidos ficam vinculados somente à comanda {tab.code}.</p>
     </main>
     {items.length>0&&customer.qr?.allow_orders&&<div className="cart-bar"><div><strong>{cartCount} {cartCount===1?'item':'itens'} no pedido</strong><span>{estimate?.error?'Não foi possível calcular':!estimate?'Calculando…':`Total estimado ${money(estimate.totalCents)}`}</span></div><button className="button primary" onClick={()=>setReviewOpen(true)}>Revisar e enviar</button></div>}
     {reviewOpen&&<ModalOverlay onDismiss={()=>setReviewOpen(false)}>
-      <ModalCard as="form" className="dialog-card customer-order-dialog" aria-labelledby="customer-order-title" onSubmit={sendOrder}><button type="button" className="dialog-close" onClick={()=>setReviewOpen(false)} aria-label="Fechar revisão">×</button><p className="eyebrow">COMANDA {tab.code}</p><h2 id="customer-order-title">Revise seu pedido</h2>
+      <ModalCard as="form" className="dialog-card customer-order-dialog" aria-labelledby="customer-order-title" onSubmit={sendOrder}><DialogHeader id="customer-order-title" title="Revise seu pedido" onClose={()=>setReviewOpen(false)} eyebrow={`COMANDA ${tab.code}`} closeLabel="Fechar revisão"/>
         <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <OrderLine className="cart-item" key={item.key}><div><strong>{item.product.name}</strong><small>{item.options.map(option=>`${option.group}: ${option.value}`).join(' · ')||'Sem opções'}</small>{line?.freeQuantity>0&&<small className="promotion-reason">{line.freeQuantity} {line.freeQuantity===1?'unidade como cortesia':'unidades como cortesia'} · {line.promotionName||'Promoção da casa'}</small>}<QuantityStepper quantity={item.quantity} onDecrease={()=>updateCart(item.key,{quantity:item.quantity-1})} onIncrease={()=>updateCart(item.key,{quantity:item.quantity+1})}><button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></QuantityStepper><input className="note-input" value={item.note} onChange={event=>updateCart(item.key,{note:event.target.value})} placeholder="Observação para a cozinha (opcional)"/></div><strong>{line?money(line.lineTotalCents):'Calculando…'}</strong></OrderLine>;})}</div>
         <div className="cart-total"><span>Total estimado</span><span>{estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Não foi possível calcular':'Calculando…'}</span></div>
         {estimate?.error&&<><p className="hint cart-error" role="alert">{estimate.error} Tente novamente.</p><button type="button" className="button ghost full" onClick={()=>setEstimateRetry(value=>value+1)}>Tentar calcular novamente</button></>}

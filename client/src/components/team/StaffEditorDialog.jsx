@@ -1,3 +1,5 @@
+import DialogActions from '../ui/DialogActions.jsx';
+import DialogHeader from '../ui/DialogHeader.jsx';
 import FeedbackMessage from '../ui/FeedbackMessage.jsx';
 import FormField from '../ui/FormField.jsx';
 import ModalOverlay, {ModalCard} from '../ui/ModalOverlay.jsx';
@@ -24,8 +26,8 @@ export default function StaffEditorDialog({slug,mode,staff,roles,permissionCatal
   }catch(saveError){setError(saveError.message);setSaving(false);}}
   const activeRoles=roles.filter(role=>role.active);
   return <ModalOverlay onDismiss={()=>{if(!saving)onClose();}}><ModalCard as="form" className="dialog-card team-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="team-editor-title" onSubmit={submit}>
-    <button type="button" className="dialog-close" aria-label="Fechar" disabled={saving} onClick={onClose}>×</button><p className="eyebrow">ACESSO DA EQUIPE</p><h2 id="team-editor-title">{title}</h2>
+    <DialogHeader id="team-editor-title" title={title} onClose={onClose} eyebrow="ACESSO DA EQUIPE" disabled={saving}/>
     {mode==='role'?<><FormField>Nome do cargo<input required minLength="2" maxLength="50" value={name} onChange={event=>setName(event.target.value)}/></FormField><fieldset className="field permission-list"><legend>Permissões</legend>{Object.entries(permissionCatalog).map(([key,label])=><label key={key}><input type="checkbox" checked={permissions.has(key)} onChange={()=>togglePermission(key)}/>{label}</label>)}</fieldset></>:<><FormField>Nome na equipe<input required maxLength="80" value={name} onChange={event=>setName(event.target.value)}/></FormField>{mode==='create-user'&&<><FormField>Nome completo<input required maxLength="120" value={fullName} onChange={event=>setFullName(event.target.value)}/></FormField><FormField>Usuário de acesso<input required minLength="2" maxLength="32" pattern="[a-zA-Z0-9._-]+" autoComplete="off" value={username} onChange={event=>setUsername(event.target.value)}/></FormField></>}<FormField>Cargo<select required value={roleId} onChange={event=>setRoleId(event.target.value)}>{activeRoles.map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></FormField>{mode==='member'&&<fieldset className="field permission-list"><legend>Acessos extras</legend>{Object.entries(permissionCatalog).map(([key,label])=>{const inherited=roles.find(role=>role.id===Number(roleId))?.permissions.includes(key);return <label key={key}><input type="checkbox" checked={inherited||permissions.has(key)} disabled={inherited} onChange={()=>togglePermission(key)}/>{label}{inherited?' ? do cargo':' ? adicional'}</label>})}</fieldset>}</>}
-    {error&&<FeedbackMessage>{error}</FeedbackMessage>}<div className="row-actions"><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving||!roleId&&mode!=='role'}>{saving?'Salvando…':title}</button></div>
+    {error&&<FeedbackMessage>{error}</FeedbackMessage>}<DialogActions><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving||!roleId&&mode!=='role'}>{saving?'Salvando…':title}</button></DialogActions>
   </ModalCard></ModalOverlay>;
 }

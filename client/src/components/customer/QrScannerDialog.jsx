@@ -1,3 +1,4 @@
+import DialogHeader from '../ui/DialogHeader.jsx';
 import ModalOverlay, {ModalCard} from '../ui/ModalOverlay.jsx';
 import {useEffect,useRef,useState} from 'react';
 
@@ -66,8 +67,7 @@ export default function QrScannerDialog({open,slug,onClose}){
   }
   return <ModalOverlay onDismiss={onClose}>
     <ModalCard className="dialog-card landing-scanner panel" aria-labelledby="landing-scan-title">
-      <button type="button" className="dialog-close" aria-label="Fechar leitor de QR" onClick={onClose}>×</button>
-      <p className="eyebrow">ACESSO PELO QR</p><h2 id="landing-scan-title">Abra sua comanda</h2>
+      <DialogHeader id="landing-scan-title" title="Abra sua comanda" onClose={onClose} eyebrow="ACESSO PELO QR" closeLabel="Fechar leitor de QR"/>
       <div className="landing-camera"><video ref={videoRef} muted playsInline aria-label="Prévia da câmera para leitura do QR"/></div>
       <p className="subtle" aria-live="polite">{status}</p>
       <label className="button ghost full landing-image-picker">Escolher imagem do QR<input type="file" accept="image/*" onChange={scanImage}/></label>

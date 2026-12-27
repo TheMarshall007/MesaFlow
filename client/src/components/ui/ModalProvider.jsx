@@ -1,3 +1,5 @@
+import DialogActions from './DialogActions.jsx';
+import DialogHeader from './DialogHeader.jsx';
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import ModalOverlay,{ModalCard} from './ModalOverlay.jsx';
 
@@ -7,11 +9,10 @@ function PromptContent({request,finish}){
   const [value,setValue]=useState(request.defaultValue??'');
   return <ModalOverlay onDismiss={()=>finish(null)}>
     <ModalCard as="form" className="dialog-card" aria-labelledby="shared-prompt-title" onSubmit={event=>{event.preventDefault();finish(request.kind==='confirm'?true:value);}}>
-      <button type="button" className="dialog-close" aria-label="Fechar" onClick={()=>finish(null)}>×</button>
-      <h2 id="shared-prompt-title">{request.title||(request.kind==='confirm'?'Confirmar ação':'Informar valor')}</h2>
+      <DialogHeader id="shared-prompt-title" title={request.title||(request.kind==='confirm'?'Confirmar ação':'Informar valor')} onClose={()=>finish(null)}/>
       <p className="muted">{request.message}</p>
       {request.kind==='prompt'&&<label className="field">{request.label||'Valor'}<input required type={request.type||'text'} min={request.min} value={value} onChange={event=>setValue(event.target.value)}/></label>}
-      <div className="row-actions"><button type="button" className="button ghost" onClick={()=>finish(null)}>Cancelar</button><button type="submit" className="button primary">Confirmar</button></div>
+      <DialogActions><button type="button" className="button ghost" onClick={()=>finish(null)}>Cancelar</button><button type="submit" className="button primary">Confirmar</button></DialogActions>
     </ModalCard>
   </ModalOverlay>;
 }
