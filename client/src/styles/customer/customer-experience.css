@@ -83,11 +83,11 @@
 }
 
 .shared-modal-overlay>.dialog-card.customer-tab-dialog{overflow:hidden}
-.customer-tab-dialog>:not(.customer-tab-lines){flex-shrink:0}
+
 .customer-tab-lines{border-top:1px solid #645337;padding-top:10px;min-height:0;display:flex;flex-direction:column}
 .customer-tab-order:first-child{border-top:0;padding-top:0}
 .customer-tab-order:last-child .customer-tab-item:last-child{border-bottom:0}
-.customer-tab-dialog>.dialog-total{flex-shrink:0}
+
 
 .customer-promotion-note{color:#e5c68e!important}
 .customer-benefit-summary{display:flex;justify-content:space-between;gap:10px;flex-shrink:0;color:#bce0c5;font-size:13px}
@@ -143,8 +143,10 @@
 .customer-order-dialog .review-line{padding:12px 0}
 .customer-order-dialog .review-line:first-child{padding-top:2px}
 .customer-order-dialog .review-line .note-input{margin-top:6px}
-.customer-tab-dialog .customer-tab-lines{max-height:none;overflow:visible}
+.customer-tab-dialog .customer-tab-lines{max-height:none;overflow:visible;flex:none}
 @media(max-width:480px){
   .review-line-heading{flex-wrap:wrap}
   .review-line-price{margin-left:0}
 }
+
+.customer-order-dialog .modal-card-footer>[data-modal-footer]{display:grid;gap:16px}

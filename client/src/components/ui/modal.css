@@ -87,3 +87,5 @@
 @media(max-width:620px){
   .shared-modal-overlay>.dialog-card[data-modal-layout="scroll"]{--modal-inset:16px;--modal-scroll-gap:10px}
 }
+
+.shared-modal-overlay>.dialog-card[data-modal-layout="scroll"]>.modal-card-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}
