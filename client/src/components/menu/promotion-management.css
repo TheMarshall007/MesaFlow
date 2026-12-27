@@ -43,3 +43,7 @@
  .is-list .promotion-card-actions{align-self:stretch}
  .promotion-editor-fields{grid-template-columns:1fr}
 }
+
+.promotion-card .status.promotion-state-live,.promotion-card .status.promotion-state-active{background:#20382c;border:1px solid #456e52;color:#a9dfb7}
+.promotion-card .status.promotion-state-paused,.promotion-card .status.promotion-state-ended{background:#292b2b;border:1px solid #515454;color:#c0c3c1}
+.promotion-card .status.promotion-state-scheduled{background:#382e20;border:1px solid #725c37;color:#e9ca91}

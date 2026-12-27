@@ -12,7 +12,7 @@ export default function PromotionCard({promotion,products,onEdit,onToggle,busy})
   return <article className="promotion-card">
     <div className="promotion-card-heading">
       <span className="promotion-kind">{promotionKindLabels[promotion.kind]||promotion.kind}</span>
-      <StatusBadge status={status==='live'?'ready':status==='scheduled'?'new':'closed'} label={promotionStatusLabels[status]}/>
+      <StatusBadge status={"promotion-state-"+status} label={promotionStatusLabels[status]}/>
     </div>
     <h3>{promotion.name}</h3>
     <p className="promotion-card-benefit">{promotion.kind==='festival_benefit'?promotion.benefit_per_guest+' unidades por participante':'Preço especial por produto'}</p>

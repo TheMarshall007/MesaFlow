@@ -72,6 +72,8 @@ test('promoções alternam cards e lista e filtram por tipo e situação',()=>{
   const view=render(React.createElement(ModalProvider,null,React.createElement(PromotionManagementPage,{slug:'koi-sushi',data:{products,promotions},onRefresh:()=>{}})));
   try{
     assert.equal(screen.getAllByRole('article').length,2);
+    assert.ok(screen.getByText('Em vigor',{selector:'span'}).classList.contains('promotion-state-live'));
+    assert.ok(screen.getByText('Pausada',{selector:'span'}).classList.contains('promotion-state-paused'));
     fireEvent.click(screen.getByRole('button',{name:'Lista'}));
     assert.equal(screen.getByRole('button',{name:'Lista'}).getAttribute('aria-pressed'),'true');
     fireEvent.change(screen.getByLabelText('Situação'),{target:{value:'live'}});
