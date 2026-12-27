@@ -69,3 +69,23 @@ test('falha ao salvar acesso permanece no diálogo e apresenta a mensagem da API
   await waitFor(()=>assert.match(screen.getByRole('alert').textContent,/Cargo protegido do sistema/));
   view.unmount();cleanup();
 });
+
+test('ativação organiza confirmação e impede envio de senhas diferentes',async()=>{
+  const calls=[];
+  globalThis.fetch=async(url,options)=>{calls.push(String(url));return new Response(JSON.stringify({name:'Leonardo',username:'leonardo'}),{status:200,headers:{'content-type':'application/json'}});};
+  const view=render(React.createElement(InviteActivationPage,{slug:'koi-sushi',token:'test-invite'}));
+  const password=await screen.findByLabelText('Crie sua senha');
+  const confirmation=screen.getByLabelText('Confirme a senha');
+  const submit=screen.getByRole('button',{name:'Ativar e entrar'});
+  assert.equal(password.type,'password');
+  assert.equal(confirmation.type,'password');
+  assert.ok(confirmation.compareDocumentPosition(submit)&window.Node.DOCUMENT_POSITION_FOLLOWING);
+  fireEvent.click(screen.getByLabelText('Mostrar senhas'));
+  assert.equal(password.type,'text');
+  fireEvent.change(password,{target:{value:'senha-segura-1'}});
+  fireEvent.change(confirmation,{target:{value:'senha-segura-2'}});
+  fireEvent.click(submit);
+  assert.ok(screen.getByText('As senhas não conferem.'));
+  assert.equal(calls.filter(url=>url.includes('/invite/accept')).length,0);
+  view.unmount();cleanup();
+});
