@@ -1,3 +1,4 @@
+import {repairDefaultServerRoleName} from './features/team/repair-default-role-names.mjs';
 import {reconcileOrderPreparation} from './features/products/preparation.mjs';
 import {readOrderTiming} from './features/orders/order-timing-settings.mjs';
 import { mkdirSync } from 'node:fs';
@@ -360,6 +361,7 @@ const permissionKeys=Object.keys(staffPermissionCatalog),legacyDefaults={
   server:['viewOpenTabs','openTabs','transferTabs','viewCalls','manageCalls','viewOrders','placeOrders','cancelOrders','markOrdersServed','viewArrivals','manageArrivals'],
   kitchen:['viewOrders','advanceOrders','kitchenQueue']
 };
+repairDefaultServerRoleName(db);
 const defaultRoleNames={manager:'Gerente',server:'Garçom',kitchen:'Cozinha',cashier:'Caixa'};
 for(const restaurant of db.prepare('SELECT id FROM restaurants').all()) {
   for(const legacyRole of Object.keys(defaultRoleNames)) {

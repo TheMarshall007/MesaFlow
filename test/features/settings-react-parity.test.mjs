@@ -64,3 +64,17 @@ test('configurações usam o painel de gestão compartilhado',()=>{
   assert.equal(within(panel).getByRole('heading',{name:'Configurações'}).textContent,'Configurações');
   assert.equal(within(panel).getByText('GERÊNCIA').textContent,'GERÊNCIA');
 });
+
+test('cartões de cargo resumem permissões e preservam proteção',()=>{
+  const data={...initial,currentUser:{permissions:{manageTeam:true}},roles:[
+    {id:1,name:'Gerente',active:true,protected:true,permissions:['viewOrders','manageTeam']},
+    {id:2,name:'Garçom',active:true,protected:false,permissions:['viewOrders']}
+  ],permissionCatalog:{viewOrders:'Ver pedidos',manageTeam:'Gerenciar equipe'}};
+  render(React.createElement(SettingsPage,{slug:'casa',data,onRefresh:async()=>{},rolesOnly:true,initialSection:'roles'}));
+  const manager=screen.getByText('Gerente').closest('article');
+  assert.equal(within(manager).getByText('2 permissões').tagName,'SUMMARY');
+  assert.equal(Boolean(within(manager).queryByRole('button',{name:'Editar'})),false);
+  const server=screen.getByText('Garçom').closest('article');
+  assert.equal(within(server).getByText('1 permissão').tagName,'SUMMARY');
+  assert.equal(Boolean(within(server).getByRole('button',{name:'Editar'})),true);
+});

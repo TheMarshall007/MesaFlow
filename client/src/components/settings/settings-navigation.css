@@ -33,3 +33,9 @@
 .settings-record-list .row-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .settings-record-list .row-actions{margin-left:auto;justify-content:flex-end}
 @media(max-width:620px){.settings-record-list .row-actions{width:100%}}
+
+.role-permissions-summary summary{cursor:pointer;color:var(--gold2);width:fit-content}
+.role-permissions-summary summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.role-permissions-summary ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px 20px;margin:12px 0 0;padding-left:18px;line-height:1.5}
+.settings-record-list .row-actions{align-self:flex-end}
+@media(max-width:620px){.settings-record-list .staff-member{flex-wrap:wrap}}
