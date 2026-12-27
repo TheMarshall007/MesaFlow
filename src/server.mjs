@@ -159,7 +159,7 @@ function customerView(restaurant,tab) {
   const call=db.prepare("SELECT id,status,message,updated_at FROM service_calls WHERE tab_id=? AND (status!='done' OR updated_at>=datetime('now','-15 seconds')) ORDER BY created_at DESC,id DESC LIMIT 1").get(tab.id)??null;
   return {call,qr,restaurant:{slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color},
     tab:{id:tab.id,code:tab.code,label:tab.label,status:tab.status,tableNumber:tab.table_number,area:tab.area,festivalGuests:tab.festival_guests},
-    categories:qr.show_menu?categories:[],products:qr.show_menu?products.map(p=>({...p,showPrice:Boolean(qr.show_prices)})):[],promotions:qr.show_menu?promo:[],orders:qr.show_items?orders:[],totalCents:qr.show_total?orders.reduce((sum,o)=>sum+o.items.reduce((s,i)=>Math.max(0,i.quantity-(i.promoFreeQuantity||0)-(i.promoDiscountQuantity||0))*i.unitPriceCents+(i.promoDiscountQuantity||0)*(i.promoDiscountPriceCents??i.unitPriceCents),0),0):null};
+    categories:qr.show_menu?categories:[],products:qr.show_menu?products.map(p=>({...p,showPrice:Boolean(qr.show_prices)})):[],promotions:qr.show_menu?promo:[],orders:qr.show_items?orders:[],totalCents:qr.show_total?orders.reduce((sum,o)=>sum+o.items.reduce((s,i)=>s+Math.max(0,i.quantity-(i.promoFreeQuantity||0)-(i.promoDiscountQuantity||0))*i.unitPriceCents+(i.promoDiscountQuantity||0)*(i.promoDiscountPriceCents??i.unitPriceCents),0),0):null};
 }
 function lookupTab(slug,token) {
   const restaurant=restaurantBySlug(slug); if(!restaurant) return null;
