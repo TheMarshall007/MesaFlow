@@ -30,3 +30,5 @@
 .order-timing-fields{display:flex;flex-wrap:wrap;gap:12px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px}
 .order-timing-fields legend{color:var(--gold2);font-weight:700}
 .order-timing-fields .field{flex:1 1 140px}
+
+.order-work-actions{justify-content:flex-end;margin-top:12px}
