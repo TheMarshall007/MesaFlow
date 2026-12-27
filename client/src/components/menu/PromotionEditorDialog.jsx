@@ -1,3 +1,5 @@
+import CheckboxField from '../ui/CheckboxField.jsx';
+import './promotion-management.css';
 import DialogActions from '../ui/DialogActions.jsx';
 import FeedbackMessage from '../ui/FeedbackMessage.jsx';
 import SearchField from '../ui/SearchField.jsx';
@@ -17,7 +19,7 @@ export default function PromotionEditorDialog({slug,promotion,products,onClose,o
   const [days,setDays]=useState(()=>new Set((promotion?.days||[]).map(Number)));
   const [benefit,setBenefit]=useState(String(promotion?.benefit_per_guest||2));
   const [prices,setPrices]=useState(()=>Object.fromEntries(Object.entries(promotion?.prices||{}).map(([id,value])=>[Number(id),value==null?'':String((Number(value)/100).toFixed(2))])));
-  const [discountPrice,setDiscountPrice]=useState(()=>{const values=Object.values(promotion?.prices||{});return values.length?(Number(values[0])/100).toFixed(2):'';});
+  const [discountPrice,setDiscountPrice]=useState(()=>{const values=Object.values(promotion?.prices||{});return values.length&&values[0]!=null?(Number(values[0])/100).toFixed(2):'';});
   const [query,setQuery]=useState('');
   const [startTime,setStartTime]=useState(promotion?.start_time||'17:00'),[endTime,setEndTime]=useState(promotion?.end_time||'23:59');
   const [startsOn,setStartsOn]=useState(promotion?.starts_on||today()),[endsOn,setEndsOn]=useState(promotion?.ends_on||'');
@@ -39,17 +41,33 @@ export default function PromotionEditorDialog({slug,promotion,products,onClose,o
     }catch(saveError){setError(saveError.message);setSaving(false);}}
   return <ModalOverlay onDismiss={()=>{if(!saving)onClose();}}><ModalCard as="form" className="dialog-card promotion-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="promotion-editor-title" onSubmit={submit}>
     <DialogHeader id="promotion-editor-title" title={promotion?'Editar promoção':'Criar promoção'} onClose={onClose} eyebrow="OFERTAS DA CASA" disabled={saving}/>
-    <FormField>Nome<input required maxLength="100" value={name} onChange={event=>setName(event.target.value)}/></FormField>
-    <FormField>Tipo<select value={kind} onChange={event=>{setKind(event.target.value);setSelected(new Set());setPrices({});}}><option value="discount">Preço especial</option><option value="festival_benefit">Benefício de festival</option></select></FormField>
-    {kind==='festival_benefit'?<FormField>Unidades por participante<input required type="number" min="1" max="50" step="1" value={benefit} onChange={event=>setBenefit(event.target.value)}/><small>Quantidade de itens incluída por participante do festival.</small></FormField>:<FormField>Preço promocional em reais<input required type="number" min="0" step="0.01" value={discountPrice} onChange={event=>setDiscountPrice(event.target.value)}/><small>Este preço será aplicado a cada produto selecionado e deve ser inferior ao preço atual.</small></FormField>}
-    <fieldset className="field promotion-product-picker"><legend>Produtos participantes · {selected.size} selecionado(s)</legend>
-      <SearchField label="Buscar produto" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome ou descrição" autoComplete="off"/>
-      <div className="promotion-picker-results">{filtered.map(product=><label key={product.id}><input type="checkbox" checked={selected.has(Number(product.id))} onChange={()=>toggle(setSelected,selected,Number(product.id))}/>{product.name} · {money(product.price_cents)}</label>)}{!filtered.length&&<p className="hint">Nenhum produto elegível encontrado.</p>}</div>
-    </fieldset>
-    {kind==='festival_benefit'&&selectedProducts.length>0&&<fieldset className="field"><legend>Preço para participante <small>Vazio = grátis</small></legend>{selectedProducts.map(product=><label className="field" key={product.id}>{product.name} · {money(product.price_cents)}<input aria-label={`Preço para participante: ${product.name}`} type="number" min="0" max={Math.max(0,Number(product.price_cents)-1)/100} step="0.01" placeholder="Grátis" value={prices[product.id]??''} onChange={event=>setPrices(current=>({...current,[product.id]:event.target.value}))}/></label>)}</fieldset>}
-    <fieldset className="field promotion-day-picker"><legend>Dias da semana <small>Deixe vazio para todos os dias.</small></legend>{dayNames.map((day,index)=><label key={day}><input type="checkbox" checked={days.has(index)} onChange={()=>toggle(setDays,days,index)}/>{day}</label>)}</fieldset>
-    <div className="grid"><FormField>A partir de<input required type="time" value={startTime} onChange={event=>setStartTime(event.target.value)}/></FormField><FormField>Até<input required type="time" value={endTime} onChange={event=>setEndTime(event.target.value)}/></FormField><FormField>Data inicial<input required type="date" value={startsOn} onChange={event=>setStartsOn(event.target.value)}/></FormField><FormField>Data final (opcional)<input type="date" min={startsOn} value={endsOn} onChange={event=>setEndsOn(event.target.value)}/></FormField></div>
-    <FormField><input type="checkbox" checked={active} onChange={event=>setActive(event.target.checked)}/> Promoção ativa</FormField>
-    {error&&<FeedbackMessage>{error}</FeedbackMessage>}<DialogActions><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving||selected.size===0}>{saving?'Salvando…':promotion?'Salvar promoção':'Criar promoção'}</button></DialogActions>
+    <section className="promotion-editor-section"><h3>Identificação</h3>
+      <FormField>Nome<input required maxLength="100" value={name} onChange={event=>setName(event.target.value)}/></FormField>
+      <FormField>Tipo<select value={kind} onChange={event=>{setKind(event.target.value);setSelected(new Set());setPrices({});}}><option value="discount">Preço especial</option><option value="festival_benefit">Benefício de festival</option></select></FormField>
+    </section>
+    <section className="promotion-editor-section"><h3>Produtos e benefícios</h3>
+      {kind==='festival_benefit'?<FormField>Unidades por participante<input required type="number" min="1" max="50" step="1" value={benefit} onChange={event=>setBenefit(event.target.value)}/><small>Quantidade de itens incluída por participante do festival.</small></FormField>:<FormField>Preço promocional em reais<input required type="number" min="0" step="0.01" value={discountPrice} onChange={event=>setDiscountPrice(event.target.value)}/><small>Este preço será aplicado a cada produto selecionado e deve ser inferior ao preço atual.</small></FormField>}
+      <fieldset className="promotion-editor-fieldset"><legend>Produtos participantes · {selected.size} selecionado(s)</legend>
+        <SearchField label="Buscar produto" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome ou descrição" autoComplete="off"/>
+        <div className="promotion-editor-picker">{filtered.map(product=><CheckboxField key={product.id} label={product.name} description={money(product.price_cents)} checked={selected.has(Number(product.id))} onChange={()=>toggle(setSelected,selected,Number(product.id))}/>)}{!filtered.length&&<p className="hint">Nenhum produto elegível encontrado.</p>}</div>
+      </fieldset>
+      {kind==='festival_benefit'&&selectedProducts.length>0&&<fieldset className="promotion-editor-fieldset"><legend>Preço para participante · vazio = grátis</legend>
+        {selectedProducts.map(product=><FormField key={product.id}>{product.name} · {money(product.price_cents)}<input aria-label={`Preço para participante: ${product.name}`} type="number" min="0" max={Math.max(0,Number(product.price_cents)-1)/100} step="0.01" placeholder="Grátis" value={prices[product.id]??''} onChange={event=>setPrices(current=>({...current,[product.id]:event.target.value}))}/></FormField>)}
+      </fieldset>}
+    </section>
+    <section className="promotion-editor-section"><h3>Calendário</h3>
+      <fieldset className="promotion-editor-fieldset"><legend>Dias da semana</legend><small>Sem seleção, vale para todos os dias.</small>
+        <div className="promotion-editor-days">{dayNames.map((day,index)=><label key={day}><input type="checkbox" checked={days.has(index)} onChange={()=>toggle(setDays,days,index)}/>{day}</label>)}</div>
+      </fieldset>
+      <div className="promotion-editor-fields">
+        <FormField>A partir de<input required type="time" value={startTime} onChange={event=>setStartTime(event.target.value)}/></FormField>
+        <FormField>Até<input required type="time" value={endTime} onChange={event=>setEndTime(event.target.value)}/></FormField>
+        <FormField>Data inicial<input required type="date" value={startsOn} onChange={event=>setStartsOn(event.target.value)}/></FormField>
+        <FormField>Data final (opcional)<input type="date" min={startsOn} value={endsOn} onChange={event=>setEndsOn(event.target.value)}/></FormField>
+      </div>
+    </section>
+    <section className="promotion-editor-section"><h3>Ativação</h3><CheckboxField label="Promoção ativa" description="A aplicação respeita o calendário definido." checked={active} onChange={event=>setActive(event.target.checked)}/></section>
+    {error&&<FeedbackMessage>{error}</FeedbackMessage>}
+    <DialogActions><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving||selected.size===0}>{saving?'Salvando…':promotion?'Salvar promoção':'Criar promoção'}</button></DialogActions>
   </ModalCard></ModalOverlay>;
 }

@@ -27,7 +27,7 @@ test('promoção busca produtos, limita preço especial e envia programação co
     fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Oferta de quarta'}});
     fireEvent.change(screen.getAllByRole('spinbutton')[0],{target:{value:'30'}});
     fireEvent.change(screen.getByLabelText('Buscar produto'),{target:{value:'salmão'}});
-    assert.equal(screen.getAllByText(/Temaki salmão/)[0].textContent.includes('R$ 25.00'),true);
+    assert.equal(screen.getByLabelText(/Temaki salmão/).closest('label').textContent.includes('R$ 25.00'),true);
     fireEvent.click(screen.getByLabelText(/Temaki salmão/));fireEvent.submit(screen.getByRole('dialog'));
     await screen.findByRole('alert');assert.equal(calls.length,0);
     fireEvent.change(screen.getAllByRole('spinbutton')[0],{target:{value:'19.99'}});
@@ -55,7 +55,7 @@ test('benefício seleciona somente elegíveis, envia preço individual e edita c
   const toggles=[];globalThis.fetch=async(path,options={})=>{toggles.push({url:String(path),method:options.method});return response({ok:true});};
   const management=render(React.createElement(ModalProvider,null,React.createElement(PromotionManagementPage,{slug:'koi-sushi',data:{products,promotions:[promo,{...promo,id:42,name:'Pausada',active:false}]},onRefresh:()=>{}})));
   try{
-    assert.match(screen.getAllByText(/Temaki salmão/)[0].textContent,/19.99/);
+    assert.match(screen.getAllByText(/Temaki salmão/)[0].closest('li').textContent,/19.99/);
     fireEvent.click(screen.getByRole('button',{name:'Pausar'}));await waitFor(()=>assert.equal(toggles.length,1));
     assert.match(toggles[0].url,/promotions\/41\/toggle/);assert.equal(toggles[0].method,'PATCH');
   }finally{management.unmount();cleanup();}
@@ -63,3 +63,21 @@ test('benefício seleciona somente elegíveis, envia preço individual e edita c
 
 
 
+
+test('promoções alternam cards e lista e filtram por tipo e situação',()=>{
+  const promotions=[
+    {id:1,name:'Festival',kind:'festival_benefit',active:1,displayStatus:'live',days:[],productIds:[7],prices:{7:0}},
+    {id:2,name:'Oferta',kind:'discount',active:0,displayStatus:'paused',days:[],productIds:[8],prices:{8:1000}}
+  ];
+  const view=render(React.createElement(ModalProvider,null,React.createElement(PromotionManagementPage,{slug:'koi-sushi',data:{products,promotions},onRefresh:()=>{}})));
+  try{
+    assert.equal(screen.getAllByRole('article').length,2);
+    fireEvent.click(screen.getByRole('button',{name:'Lista'}));
+    assert.equal(screen.getByRole('button',{name:'Lista'}).getAttribute('aria-pressed'),'true');
+    fireEvent.change(screen.getByLabelText('Situação'),{target:{value:'live'}});
+    assert.equal(screen.getAllByRole('article').length,1);
+    assert.ok(screen.getByRole('heading',{name:'Festival'}));
+    fireEvent.change(screen.getByLabelText('Tipo'),{target:{value:'discount'}});
+    assert.ok(screen.getByText(/Nenhuma promoção encontrada/));
+  }finally{view.unmount();cleanup();}
+});

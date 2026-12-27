@@ -1,17 +1,43 @@
 import {useNotifications} from '../../components/ui/NotificationProvider.jsx';
-import FeedbackMessage from '../../components/ui/FeedbackMessage.jsx';
 import PanelHeader from '../../components/ui/PanelHeader.jsx';
-import {useState} from 'react';
+import SearchField from '../../components/ui/SearchField.jsx';
+import FormField from '../../components/ui/FormField.jsx';
+import {useEffect,useState} from 'react';
 import EmptyState from '../../components/ui/EmptyState.jsx';
-import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import PromotionEditorDialog from '../../components/menu/PromotionEditorDialog.jsx';
+import PromotionCard,{promotionKindLabels,promotionStatusLabels} from '../../components/menu/PromotionCard.jsx';
 import {requestJson} from '../../services/api.js';
+import '../../components/menu/promotion-management.css';
 
-const dayNames=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
-
+const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase();
 export default function PromotionManagementPage({slug,data,onRefresh}){
   const {notify}=useNotifications();
-  const [editing,setEditing]=useState(null);
-  async function toggle(promotion){try{await requestJson(`/api/restaurants/${encodeURIComponent(slug)}/staff/promotions/${promotion.id}/toggle`,{method:'PATCH'});await onRefresh();}catch(error){notify(error.message,{type:'error'});}}
-  return <section className="panel promotions-panel"><PanelHeader><div><p className="eyebrow">OFERTAS DA CASA</p><h2>Promoções</h2><p className="subtle">Gerencie benefícios e preços especiais por produto e período.</p></div><button type="button" className="button small primary" onClick={()=>setEditing({})}>Criar promoção</button></PanelHeader><div className="rows">{data.promotions.length?data.promotions.map(promotion=><article className="row promotion-row" key={promotion.id}><div className="row-main"><div className="row-title">{promotion.name} <StatusBadge status={promotion.active?'ready':'closed'} label={promotion.active?'Ativa':'Pausada'}/></div><div className="row-sub">{promotion.kind==='festival_benefit'?`${promotion.benefit_per_guest} por participante`:'Preço especial'} · {promotion.days.length?promotion.days.map(day=>dayNames[day]).join(', '):'Todos os dias'} · {promotion.start_time}–{promotion.end_time}</div><div className="row-sub">Vigência: {promotion.starts_on}{promotion.ends_on?` até ${promotion.ends_on}`:' · sem data final'}</div><div className="row-sub">Produtos: {promotion.productIds.map(id=>{const product=data.products.find(item=>Number(item.id)===Number(id));if(!product)return null;const price=promotion.prices?.[id];return `${product.name}${price!=null?` (${Number(price)===0?'grátis':`R$ ${(Number(price)/100).toFixed(2)}`})`:''}`;}).filter(Boolean).join(', ')}</div></div><div className="row-actions"><button type="button" className="button small ghost" onClick={()=>setEditing(promotion)}>Editar</button><button type="button" className={`button small ${promotion.active?'ghost':''}`} onClick={()=>toggle(promotion)}>{promotion.active?'Pausar':'Ativar'}</button></div></article>):<EmptyState>Nenhuma promoção cadastrada.</EmptyState>}</div>{editing&&<PromotionEditorDialog slug={slug} promotion={editing.id?editing:null} products={data.products} onClose={()=>setEditing(null)} onSaved={onRefresh}/>}</section>;
+  const [editing,setEditing]=useState(null),[view,setView]=useState('cards'),[query,setQuery]=useState('');
+  const [kind,setKind]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(null);
+  const promotions=data.promotions||[],products=data.products||[];
+  useEffect(()=>{
+    const timer=setInterval(()=>{if(!document.hidden)Promise.resolve(onRefresh()).catch(()=>{});},60000);
+    return ()=>clearInterval(timer);
+  },[onRefresh]);
+  const filtered=promotions.filter(p=>normalize(p.name).includes(normalize(query.trim()))&&(!kind||p.kind===kind)&&(!status||(p.displayStatus||(p.active?'active':'paused'))===status));
+  async function toggle(promotion){
+    if(busy!==null)return;
+    setBusy(promotion.id);
+    try{await requestJson('/api/restaurants/'+encodeURIComponent(slug)+'/staff/promotions/'+promotion.id+'/toggle',{method:'PATCH'});await onRefresh();notify(promotion.active?'Promoção pausada.':'Promoção ativada.');}
+    catch(error){notify(error.message,{type:'error'});}finally{setBusy(null);}
+  }
+  return <section className="panel promotion-management">
+    <PanelHeader><div><p className="eyebrow">OFERTAS DA CASA</p><h2>Promoções</h2><p className="subtle">Gerencie benefícios e preços especiais por produto e período.</p></div>
+      <button type="button" className="button primary" onClick={()=>setEditing({})}>Criar promoção</button>
+    </PanelHeader>
+    <div className="promotion-toolbar">
+      <SearchField label="Buscar promoção" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome da promoção"/>
+      <FormField>Tipo<select value={kind} onChange={event=>setKind(event.target.value)}><option value="">Todos</option>{Object.entries(promotionKindLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></FormField>
+      <FormField>Situação<select value={status} onChange={event=>setStatus(event.target.value)}><option value="">Todas</option>{Object.entries(promotionStatusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></FormField>
+      <div className="promotion-view" role="group" aria-label="Visualização"><button type="button" className="button small ghost" aria-pressed={view==='cards'} onClick={()=>setView('cards')}>Cards</button><button type="button" className="button small ghost" aria-pressed={view==='list'} onClick={()=>setView('list')}>Lista</button></div>
+    </div>
+    <p className="promotion-count">{filtered.length} de {promotions.length} promoções</p>
+    {filtered.length?<div className={'promotion-cards is-'+view}>{filtered.map(p=><PromotionCard key={p.id} promotion={p} products={products} onEdit={()=>setEditing(p)} onToggle={()=>toggle(p)} busy={busy!==null}/>)}</div>:<EmptyState>{promotions.length?'Nenhuma promoção encontrada com estes filtros.':'Nenhuma promoção cadastrada.'}</EmptyState>}
+    {editing&&<PromotionEditorDialog slug={slug} promotion={editing.id?editing:null} products={products} onClose={()=>setEditing(null)} onSaved={onRefresh}/>}
+  </section>;
 }

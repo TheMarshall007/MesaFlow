@@ -1,3 +1,4 @@
+import {promotionDisplayStatus} from './features/menu/promotion-status.mjs';
 import {reconcileOrderPreparation,updateProductPreparation} from './features/products/preparation.mjs';
 import {validateOrderTiming,saveOrderTiming} from './features/orders/order-timing-settings.mjs';
 import { createServer } from 'node:http';
@@ -31,7 +32,7 @@ const send = (res,status,data) => { res.writeHead(status,{'content-type':'applic
 const fail = (res,status,message) => send(res,status,{error:message});
 const {effectivePermissions,can,hasAdminAccess}=createPermissionAccess({db,staffPermissionCatalog});
 const kitchenGroupingRoutes=createKitchenGroupingRoutes({db,body,send,fail,can,publishKitchenGroupingChange});
-const staffStateRoute=createStaffStateRoute({db,safeRestaurantState,staffPermissionCatalog,effectivePermissions,can,applyActivePromotionsToOpenTabs,send});
+const staffStateRoute=createStaffStateRoute({db,safeRestaurantState,staffPermissionCatalog,effectivePermissions,can,applyActivePromotionsToOpenTabs,decoratePromotions,send});
 const auditStaff=(restaurantId,actorId,action,subjectUserId=null,details={})=>db.prepare('INSERT INTO staff_audit_events(restaurant_id,actor_id,subject_user_id,action,details_json) VALUES (?,?,?,?,?)').run(restaurantId,actorId,subjectUserId,action,JSON.stringify(details));
 const teamAccessRoutes=createTeamAccessRoutes({db,body,fail,send,cookie,hash,scryptSync,timingSafeEqual,randomBytes,auditStaff});
 async function body(req) {
@@ -86,6 +87,10 @@ const activePromotions = (rid,now=new Date()) => {
     .filter(p=>!p.days.length||p.days.includes(day));
 };
 const menuPublicRoutes=createMenuPublicRoutes({db,dataRoot,uploadRoot,restaurantBySlug,activePromotions,send,fail,readFile,resolve,sep});
+function decoratePromotions(restaurantId,promotions){
+  const now=new Date(),activeIds=new Set(activePromotions(restaurantId,now).map(p=>Number(p.id)));
+  return promotions.map(p=>({...p,displayStatus:promotionDisplayStatus(p,activeIds,now)}));
+}
 const validDate=value=>{
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
   const date=new Date(`${value}T00:00:00.000Z`);return !Number.isNaN(date.valueOf())&&date.toISOString().slice(0,10)===value;

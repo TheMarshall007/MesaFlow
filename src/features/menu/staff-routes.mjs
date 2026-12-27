@@ -48,12 +48,12 @@ export function createMenuStaffRoutes(dependencies) {
             return send(res,201,{id:Number(result.lastInsertRowid),recalculatedItems});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/promotions\/(\d+)\/toggle$/))) {
-            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const id=Number(m[1]),result=db.prepare('UPDATE promotions SET active=1-active WHERE id=? AND restaurant_id=?').run(id,restaurant.id);if(!result.changes)return fail(res,404,'Promoção não encontrada');
+            if(!can(user,'managePromotions'))return fail(res,403,'Sem permissão de gestão');const id=Number(m[1]),result=db.prepare('UPDATE promotions SET active=1-active WHERE id=? AND restaurant_id=?').run(id,restaurant.id);if(!result.changes)return fail(res,404,'Promoção não encontrada');
             const isActive=Boolean(db.prepare('SELECT active FROM promotions WHERE id=?').get(id)?.active),recalculatedItems=isActive?applyActivePromotionsToOpenTabs(restaurant.id,user.id,id):0;
             return send(res,200,{ok:true,recalculatedItems});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/promotions\/(\d+)$/))) {
-            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const input=await body(req),id=Number(m[1]),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
+            if(!can(user,'managePromotions'))return fail(res,403,'Sem permissão de gestão');const input=await body(req),id=Number(m[1]),products=Array.isArray(input.productIds)?input.productIds.map(Number):[];
             const existing=db.prepare('SELECT id FROM promotions WHERE id=? AND restaurant_id=?').get(id,restaurant.id);if(!existing)return fail(res,404,'Promoção não encontrada');
             const name=String(input.name??'').trim();if(!name||!['discount','festival_benefit'].includes(input.kind)||!products.length)return fail(res,400,'Nome, tipo e produtos são obrigatórios');
             const dateError=promotionDateError(input);if(dateError)return fail(res,400,dateError);
