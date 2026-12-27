@@ -149,7 +149,7 @@ function customerView(restaurant,tab) {
     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY o.id ORDER BY o.created_at`).all(tab.id)
     .map(o=>({...o,items:JSON.parse(o.items)}));
   const promo=activePromotions(restaurant.id);
-  const call=db.prepare("SELECT id,status FROM service_calls WHERE tab_id=? AND status!='done' ORDER BY created_at DESC,id DESC LIMIT 1").get(tab.id)??null;
+  const call=db.prepare("SELECT id,status,message,updated_at FROM service_calls WHERE tab_id=? AND (status!='done' OR updated_at>=datetime('now','-15 seconds')) ORDER BY created_at DESC,id DESC LIMIT 1").get(tab.id)??null;
   return {call,qr,restaurant:{slug:restaurant.slug,name:restaurant.name,logoUrl:restaurant.logo_url,primaryColor:restaurant.primary_color,accentColor:restaurant.accent_color},
     tab:{id:tab.id,code:tab.code,label:tab.label,status:tab.status,tableNumber:tab.table_number,area:tab.area,festivalGuests:tab.festival_guests},
     categories:qr.show_menu?categories:[],products:qr.show_menu?products.map(p=>({...p,showPrice:Boolean(qr.show_prices)})):[],promotions:qr.show_menu?promo:[],orders:qr.show_items?orders:[],totalCents:qr.show_total?orders.reduce((sum,o)=>sum+o.items.reduce((s,i)=>Math.max(0,i.quantity-i.promo_free_quantity-(i.promo_discount_quantity||0))*i.unit_price_cents+(i.promo_discount_quantity||0)*(i.promo_discount_price_cents??i.unit_price_cents),0),0):null};

@@ -1,22 +1,23 @@
 import {useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
+import ProductCustomizeDialog from './ProductCustomizeDialog.jsx';
+import {visibleFlag} from '../../services/customer/customer-ui.js';
 
-export default function ProductCard({product,promotion,onAdd}){
-  const [choices,setChoices]=useState(()=>Object.fromEntries((product.options||[]).map((group,index)=>[index,group.choices[0]||''])));
-  const options=(product.options||[]).map((group,index)=>({group:group.name,value:choices[index]||''}));
-  const promotedPrice=promotion?.prices?.[product.id]??product.price_cents;
-  return <article className="product-card" data-product-card={product.id}>
-    {product.imageUrl&&<img className="product-photo" src={product.imageUrl} alt={product.name} loading="lazy"/>}
-    <div className="product-top"><div><h3>{product.name}</h3><p>{product.description}</p></div>
-      <span className="price">{promotion&&<s>{money(product.price_cents)}</s>} {product.price_cents?money(promotedPrice):'Incluso'}</span>
+export default function ProductCard({product,promotion,onAdd,canOrder=true,featured=false}){
+  const [open,setOpen]=useState(false);
+  const showPrice=visibleFlag(product.showPrice);
+  const price=promotion?.prices?.[product.id]??product.price_cents;
+  return <article className={'customer-dish'+(featured?' customer-dish-featured':'')} data-product-card={product.id}>
+    {product.imageUrl?<img className="dish-photo" src={product.imageUrl} alt={product.name} loading={featured?'eager':'lazy'}/>:<div className="dish-placeholder" aria-hidden="true">✦</div>}
+    <div className="dish-copy">
+      {featured&&<p className="eyebrow">Destaque da casa</p>}
+      <h3>{product.name}</h3><p className="dish-description">{product.description}</p>
+      <div className="dish-footer">
+        {showPrice&&<span className="dish-price">{promotion&&price!==product.price_cents&&<s>{money(product.price_cents)}</s>}{product.price_cents?money(price):'Incluso'}</span>}
+        {canOrder&&<button type="button" className={featured?'button ghost':'dish-add'} aria-label={`Adicionar ${product.name}`} onClick={()=>setOpen(true)}>{featured?'Adicionar':'+'}</button>}
+      </div>
+      {Boolean(product.festival_eligible)&&<small className="dish-benefit">Elegível a benefício do festival</small>}
     </div>
-    {product.options?.length>0&&<div className="grid customer-product-options">{product.options.map((group,index)=><label className="field" key={`${product.id}-${group.name}`}>
-      <span>{group.name}</span><select value={choices[index]||''} onChange={event=>setChoices(current=>({...current,[index]:event.target.value}))}>
-        {group.choices.map(choice=><option value={choice} key={choice}>{choice}</option>)}
-      </select>
-    </label>)}</div>}
-    <div className="product-bottom"><span className="subtle">{product.kind==='festival'?'Por pessoa':product.festival_eligible?'Elegível a benefício':''}</span>
-      <button type="button" className="button primary small" onClick={()=>onAdd(product,options)}>Adicionar</button>
-    </div>
+    {open&&<ProductCustomizeDialog product={product} showPrice={showPrice} onClose={()=>setOpen(false)} onAdd={(options,quantity,note)=>{onAdd(product,options,quantity,note);setOpen(false);}}/>}
   </article>;
 }

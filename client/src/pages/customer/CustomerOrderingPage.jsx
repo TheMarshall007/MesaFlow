@@ -1,120 +1,115 @@
-import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import CustomerMenu from '../../components/customer/CustomerMenu.jsx';
-import CustomerTabSummary from '../../components/customer/CustomerTabSummary.jsx';
-import DialogHeader from '../../components/ui/DialogHeader.jsx';
-import QuantityStepper from '../../components/orders/QuantityStepper.jsx';
-import OrderLine from '../../components/orders/OrderLine.jsx';
-import {pricedItemTotal as itemTotal} from '../../services/orders/order-pricing.js';
-import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
 import {requestJson} from '../../services/api.js';
 import {applyBrandTheme} from '../../services/brand/applyBrandTheme.js';
+import {visibleFlag} from '../../services/customer/customer-ui.js';
+import CustomerMenu from '../../components/customer/CustomerMenu.jsx';
+import CustomerTabSummary from '../../components/customer/CustomerTabSummary.jsx';
+import CustomerPromotion from '../../components/customer/CustomerPromotion.jsx';
+import CustomerServiceWidget from '../../components/customer/CustomerServiceWidget.jsx';
+import ProductCard from '../../components/customer/ProductCard.jsx';
+import QuantityStepper from '../../components/orders/QuantityStepper.jsx';
+import OrderLine from '../../components/orders/OrderLine.jsx';
+import ModalOverlay,{ModalCard} from '../../components/ui/ModalOverlay.jsx';
+import DialogHeader from '../../components/ui/DialogHeader.jsx';
 
 const tabPath=(slug,token,suffix='')=>`/api/public/${encodeURIComponent(slug)}/tab/${encodeURIComponent(token)}${suffix}`;
-
 export default function CustomerOrderingPage({route}){
   const [customer,setCustomer]=useState(null),[cart,setCart]=useState(()=>new Map()),[estimate,setEstimate]=useState(null);
-  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[orderError,setOrderError]=useState(''),[sending,setSending]=useState(false),[calling,setCalling]=useState(false),[reviewOpen,setReviewOpen]=useState(false),[estimateRetry,setEstimateRetry]=useState(0);
+  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[orderError,setOrderError]=useState(''),[sending,setSending]=useState(false),[calling,setCalling]=useState(false);
+  const [reviewOpen,setReviewOpen]=useState(false),[tabOpen,setTabOpen]=useState(false),[estimateRetry,setEstimateRetry]=useState(0);
   const estimateVersion=useRef(0),hasLoaded=useRef(false);
-  const items=useMemo(()=>[...cart.values()],[cart]);
-  const cartCount=items.reduce((sum,item)=>sum+item.quantity,0);
+  const items=useMemo(()=>[...cart.values()],[cart]),cartCount=items.reduce((n,i)=>n+i.quantity,0);
   const loadCustomer=useCallback(async()=>{
     try{const data=await requestJson(tabPath(route.slug,route.token));setCustomer(data);setError('');hasLoaded.current=true;}
-    catch(loadError){if(!hasLoaded.current)setError(loadError.message);}
+    catch(e){if(!hasLoaded.current)setError(e.message);}
   },[route.slug,route.token]);
-
   useEffect(()=>{
     loadCustomer();
     const stream=new EventSource(tabPath(route.slug,route.token,'/events'));
-    stream.addEventListener('orders_changed',loadCustomer);
-    stream.addEventListener('call_changed',loadCustomer);
+    stream.addEventListener('orders_changed',loadCustomer);stream.addEventListener('call_changed',loadCustomer);
+    stream.addEventListener('open',loadCustomer);
     return ()=>stream.close();
   },[loadCustomer,route.slug,route.token]);
-
+  useEffect(()=>{applyBrandTheme(customer?.restaurant?.primaryColor);},[customer?.restaurant?.primaryColor]);
+  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),3500);return ()=>clearTimeout(timer);},[notice]);
   useEffect(()=>{
-    applyBrandTheme(customer?.restaurant?.primaryColor);
-  },[customer?.restaurant?.primaryColor]);
-
-  useEffect(()=>{
-    if(!customer||!items.length){setEstimate(null);return;}
     const version=++estimateVersion.current;
+    if(!customer||!items.length){setEstimate(null);return;}
+    setEstimate(null);
     const timer=setTimeout(async()=>{
       try{
-        const data=await requestJson(tabPath(route.slug,route.token,'/estimate'),{
-          method:'POST',body:JSON.stringify({items:items.map(item=>({productId:item.product.id,quantity:item.quantity,options:item.options,note:item.note||''}))})
-        });
+        const data=await requestJson(tabPath(route.slug,route.token,'/estimate'),{method:'POST',body:JSON.stringify({items:items.map(i=>({productId:i.product.id,quantity:i.quantity,options:i.options,note:i.note||''}))})});
         if(version===estimateVersion.current)setEstimate(data);
-      }catch(estimateError){
-        if(version===estimateVersion.current){setEstimate({error:estimateError.message,totalCents:null,items:[]});}
-      }
+      }catch(e){if(version===estimateVersion.current)setEstimate({error:e.message,totalCents:null,items:[]});}
     },180);
-    return ()=>clearTimeout(timer);
+    return ()=>{clearTimeout(timer);estimateVersion.current++;};
   },[customer,items,route.slug,route.token,estimateRetry]);
-
-  function addProduct(product,options){
-    const key=`${product.id}:${JSON.stringify(options)}`;
-    setCart(current=>{const next=new Map(current),existing=next.get(key);next.set(key,{key,product,options,quantity:(existing?.quantity||0)+1,note:existing?.note||''});return next;});
-    setNotice(`${product.name} adicionado à comanda`);
+  function addProduct(product,options,quantity=1,note=''){
+    const key=JSON.stringify([product.id,options,note]);
+    setCart(current=>{const next=new Map(current),old=next.get(key);next.set(key,{key,product,options,note,quantity:Math.min(30,(old?.quantity||0)+quantity)});return next;});
+    setNotice(`${product.name} adicionado ao pedido.`);
   }
-
   function updateCart(key,change){
-    setCart(current=>{const next=new Map(current),item=next.get(key);if(!item)return next;const updated={...item,...change};if(updated.quantity<=0)next.delete(key);else next.set(key,updated);return next;});
+    setCart(current=>{const next=new Map(current),item=next.get(key);if(!item)return current;const updated={...item,...change};updated.quantity=Math.min(30,updated.quantity);if(updated.quantity<=0)next.delete(key);else next.set(key,updated);return next;});
   }
-
-  async function callStaff(){
-    if(calling||customer.call)return;
-    setCalling(true);setNotice('Enviando chamado…');
-    try{const result=await requestJson(tabPath(route.slug,route.token,'/calls'),{method:'POST',body:JSON.stringify({message:'Cliente solicitou atendimento'})});setCustomer(current=>({...current,call:{id:result.id,status:result.status||'open'}}));setNotice('A equipe já recebeu seu chamado.');}
-    catch(callError){setNotice(callError.message);}
-    finally{setCalling(false);}
+  async function callStaff(message){
+    if(calling)throw new Error('Aguarde o envio.');
+    setCalling(true);
+    try{
+      const result=await requestJson(tabPath(route.slug,route.token,'/calls'),{method:'POST',body:JSON.stringify({message:message||'Cliente solicitou atendimento'})});
+      setCustomer(current=>({...current,call:{...result,message}}));await loadCustomer();
+    }finally{setCalling(false);}
   }
-
   async function sendOrder(event){
-    event.preventDefault();if(!items.length||sending)return;
+    event.preventDefault();if(!items.length||sending||!estimate||estimate.error)return;
     setSending(true);setOrderError('');
     try{
-      const result=await requestJson(tabPath(route.slug,route.token,'/orders'),{method:'POST',body:JSON.stringify({items:items.map(item=>({productId:item.product.id,quantity:item.quantity,options:item.options,note:item.note||''}))})});
+      const result=await requestJson(tabPath(route.slug,route.token,'/orders'),{method:'POST',body:JSON.stringify({items:items.map(i=>({productId:i.product.id,quantity:i.quantity,options:i.options,note:i.note||''}))})});
       setCustomer(result);setCart(new Map());setEstimate(null);setReviewOpen(false);setNotice('Pedido enviado à cozinha.');
-    }catch(sendError){setOrderError(sendError.message);}
-    finally{setSending(false);}
+    }catch(e){setOrderError(e.message);}finally{setSending(false);}
   }
-
-  if(error)return <main className="page narrow"><div className="empty" role="alert">{error}<p><a className="qr-link" href="/">Voltar ao início</a></p></div></main>;
-  if(!customer)return <main className="page narrow"><section className="panel loading-card">Carregando cardápio…</section></main>;
-
-  const {restaurant,tab}=customer;
-  const activePromotion=customer.promotions.find(promotion=>promotion.active);
-  const discountFor=product=>customer.promotions.find(promotion=>promotion.kind==='discount'&&promotion.productIds.includes(product.id));
-  const orderTotal=customer.orders.reduce((sum,order)=>sum+order.items.reduce((subtotal,item)=>subtotal+itemTotal(item),0),0);
-
-  return <>
-    <header className="topbar">
-      <a className="wordmark" href={`/r/${encodeURIComponent(route.slug)}`} aria-label={`${restaurant.name}, início`}>
-        {restaurant.logoUrl?<img src={restaurant.logoUrl} alt={restaurant.name} className="customer-brand-logo"/>:<><span className="mark">M</span><span>{restaurant.name}</span></>}
-      </a>
-      <div className="top-meta"><span className="live-dot"/><span>Comanda {tab.code}</span></div>
-    </header>
-    <main className="page narrow">
-      <section className="hero"><div><p className="eyebrow">{restaurant.name} · {tab.area}</p><h1>Uma noite<br/>com bom gosto.</h1><p>Mesa {tab.tableNumber} · {tab.label||tab.code}</p></div><span className="badge">Comanda {tab.code}</span></section>
-      {activePromotion&&<section className="promo-banner" id="featured-promo"><div className="promo-copy"><span className="promo-icon">✦</span><div><strong>{activePromotion.name}</strong><p>Hoje, {activePromotion.start_time}–{activePromotion.end_time}</p></div></div><button className="link-button" onClick={()=>document.getElementById('promo-section')?.scrollIntoView({behavior:'smooth'})}>Conferir →</button></section>}
-      <p className="image-disclaimer">Fotos ilustrativas do protótipo. O restaurante pode substituí-las por imagens próprias.</p>
-      <nav className="menu-cats" aria-label="Categorias do cardápio">{customer.categories.map(category=><button key={category.id} onClick={()=>document.getElementById(`cat-${category.id}`)?.scrollIntoView({behavior:'smooth'})}>{category.name}</button>)}<button onClick={()=>document.getElementById('my-tab')?.scrollIntoView({behavior:'smooth'})}>Minha comanda</button></nav>
-      <CustomerMenu customer={customer} discountFor={discountFor} addProduct={addProduct}/>
-      {customer.promotions.length>0&&<section className="menu-section" id="promo-section"><div className="section-heading"><h2>Promoções da casa</h2><span>Para aproveitar hoje</span></div><div className="rows">{customer.promotions.map(promotion=><article className="row" key={promotion.id}><div className="row-main"><div className="row-title">{promotion.name}</div><div className="row-sub">{promotion.kind==='festival_benefit'?`${promotion.benefit_per_guest} benefício(s) por participante do festival`:'Preço especial em produtos selecionados'} · {promotion.start_time}–{promotion.end_time}</div></div><StatusBadge status={promotion.active?"ready":"closed"} label={promotion.active?"Ativa":"Pausada"}/></article>)}</div></section>}
-      <CustomerTabSummary customer={customer} tab={tab} orderTotal={orderTotal}/>
-      {customer.qr?.allow_calls&&<><button className="call-button" onClick={callStaff} disabled={calling||Boolean(customer.call)} aria-live="polite"><span className="call-indicator" aria-hidden="true">◉</span><span>{customer.call?'Chamado enviado':calling?'Enviando chamado…':'Chamar um atendente'}</span></button>{notice&&<p className="call-state" role="status">{notice}</p>}</>}
-      <p className="footer-note">Seus pedidos ficam vinculados somente à comanda {tab.code}.</p>
+  if(error)return <main className="page narrow"><p role="alert">{error}</p><button onClick={loadCustomer}>Tentar novamente</button></main>;
+  if(!customer)return <main className="page narrow"><p role="status">Carregando cardápio…</p></main>;
+  const {restaurant,tab,qr}=customer;
+  const showMenu=visibleFlag(qr?.show_menu),showPrice=visibleFlag(qr?.show_prices),showTotal=visibleFlag(qr?.show_total);
+  const canOrder=visibleFlag(qr?.allow_orders),canCall=visibleFlag(qr?.allow_calls);
+  const featured=showMenu?customer.products[0]:null;
+  const discountFor=p=>customer.promotions.find(x=>x.kind==='discount'&&x.productIds?.includes(p.id));
+  return <div className="customer-experience">
+    <header className="customer-menu-header"><div className="customer-shell header-inner">
+      <div className="customer-brand">{restaurant.logoUrl?<img src={restaurant.logoUrl} alt=""/>:<span className="customer-mark">M</span>}{restaurant.name}</div>
+      <div className="customer-header-actions"><span>Mesa {tab.tableNumber}</span><button className="button ghost" onClick={()=>setTabOpen(true)}>Minha comanda</button></div>
+    </div></header>
+    <main className="customer-shell customer-menu-main">
+      <section className="customer-intro"><p className="eyebrow">{restaurant.name} · Cardápio</p><h1>Sabores da casa.</h1><p>Escolha seus pratos e envie o pedido para a cozinha.</p></section>
+      {showMenu&&customer.promotions.map(p=><CustomerPromotion key={p.id} promotion={p} products={customer.products} guests={tab.festivalGuests} showPrice={showPrice}/>)}
+      {featured&&<ProductCard product={featured} promotion={discountFor(featured)} onAdd={addProduct} canOrder={canOrder} featured/>}
+      {showMenu&&<><nav className="customer-categories" aria-label="Categorias do cardápio">
+        {customer.categories.map(c=><a key={c.id} href={`#cat-${c.id}`}>{c.name}</a>)}
+      </nav><CustomerMenu customer={customer} discountFor={discountFor} addProduct={addProduct} canOrder={canOrder}/></>}
+      <p className="footer-note">Pedidos vinculados à comanda {tab.code}.</p>
     </main>
-    {items.length>0&&customer.qr?.allow_orders&&<div className="cart-bar"><div><strong>{cartCount} {cartCount===1?'item':'itens'} no pedido</strong><span>{estimate?.error?'Não foi possível calcular':!estimate?'Calculando…':`Total estimado ${money(estimate.totalCents)}`}</span></div><button className="button primary" onClick={()=>setReviewOpen(true)}>Revisar e enviar</button></div>}
-    {reviewOpen&&<ModalOverlay onDismiss={()=>setReviewOpen(false)}>
-      <ModalCard as="form" className="dialog-card customer-order-dialog" aria-labelledby="customer-order-title" onSubmit={sendOrder}><DialogHeader id="customer-order-title" title="Revise seu pedido" onClose={()=>setReviewOpen(false)} eyebrow={`COMANDA ${tab.code}`} closeLabel="Fechar revisão"/>
-        <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <OrderLine className="cart-item" key={item.key}><div><strong>{item.product.name}</strong><small>{item.options.map(option=>`${option.group}: ${option.value}`).join(' · ')||'Sem opções'}</small>{line?.freeQuantity>0&&<small className="promotion-reason">{line.freeQuantity} {line.freeQuantity===1?'unidade como cortesia':'unidades como cortesia'} · {line.promotionName||'Promoção da casa'}</small>}<QuantityStepper quantity={item.quantity} onDecrease={()=>updateCart(item.key,{quantity:item.quantity-1})} onIncrease={()=>updateCart(item.key,{quantity:item.quantity+1})}><button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></QuantityStepper><input className="note-input" value={item.note} onChange={event=>updateCart(item.key,{note:event.target.value})} placeholder="Observação para a cozinha (opcional)"/></div><strong>{line?money(line.lineTotalCents):'Calculando…'}</strong></OrderLine>;})}</div>
-        <div className="cart-total"><span>Total estimado</span><span>{estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Não foi possível calcular':'Calculando…'}</span></div>
-        {estimate?.error&&<><p className="hint cart-error" role="alert">{estimate.error} Tente novamente.</p><button type="button" className="button ghost full" onClick={()=>setEstimateRetry(value=>value+1)}>Tentar calcular novamente</button></>}
-        {orderError&&<p className="hint cart-error" role="alert">{orderError}</p>}
-        <button type="submit" className="button primary full" disabled={sending||!items.length||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button><p className="hint">O pedido vai diretamente para o preparo.</p>
-      </ModalCard>
-    </ModalOverlay>}
-  </>;
+    {notice&&<div className="customer-notice" role="status">{notice}</div>}
+    {canCall&&<CustomerServiceWidget call={customer.call} onCall={callStaff} busy={calling} cartVisible={canOrder&&items.length>0}/>}
+    {canOrder&&items.length>0&&<div className="customer-cart-bar"><div><strong>{cartCount} item(ns) no pedido</strong>
+      {showTotal&&<small>{estimate?.error?'Não foi possível calcular':estimate?`Total estimado ${money(estimate.totalCents)}`:'Calculando…'}</small>}</div>
+      <button className="button primary" onClick={()=>setReviewOpen(true)}>Ver pedido</button></div>}
+    {tabOpen&&<CustomerTabSummary customer={customer} tab={tab} onClose={()=>setTabOpen(false)}/>}
+    {reviewOpen&&<ModalOverlay onDismiss={()=>{if(!sending)setReviewOpen(false);}}><ModalCard as="form" className="dialog-card customer-dialog customer-order-dialog" aria-labelledby="review-title" onSubmit={sendOrder}>
+      <DialogHeader id="review-title" title="Seu pedido" eyebrow={`Comanda ${tab.code} · Revisão`} onClose={()=>setReviewOpen(false)} disabled={sending}/>
+      <p className="subtle">Confira suas escolhas antes de enviar à cozinha.</p>
+      <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <OrderLine className="cart-item" key={item.key}><div>
+        <strong>{item.product.name}</strong><small>{item.options.map(o=>`${o.group}: ${o.value}`).join(' · ')||'Sem opções'}</small>
+        {!!line?.freeQuantity&&<small className="dish-benefit">{line.freeQuantity} como cortesia · {line.promotionName||'Promoção da casa'}</small>}
+        <QuantityStepper quantity={item.quantity} onDecrease={()=>updateCart(item.key,{quantity:item.quantity-1})} onIncrease={()=>updateCart(item.key,{quantity:item.quantity+1})}>
+          <button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></QuantityStepper>
+        <input className="note-input" aria-label={`Observação para ${item.product.name}`} maxLength={240} value={item.note} onChange={e=>updateCart(item.key,{note:e.target.value})} placeholder="Observação opcional"/>
+      </div>{showPrice&&<strong>{line?money(line.lineTotalCents):'Calculando…'}</strong>}</OrderLine>;})}</div>
+      {showTotal&&<div className="customer-tab-total"><span>Total estimado</span><strong>{estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Indisponível':'Calculando…'}</strong></div>}
+      {estimate?.error&&<><p role="alert" className="error-message">{estimate.error}</p><button type="button" className="button ghost" onClick={()=>setEstimateRetry(v=>v+1)}>Tentar novamente</button></>}
+      {orderError&&<p role="alert" className="error-message">{orderError}</p>}
+      <button type="submit" className="button primary full" disabled={sending||!items.length||!estimate||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button>
+    </ModalCard></ModalOverlay>}
+  </div>;
 }

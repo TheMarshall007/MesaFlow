@@ -18,33 +18,34 @@ const base={restaurant:{slug:'koi-sushi',name:'Koi Sushi',primaryColor:'#c9a66b'
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
 
 test('MESA-045: opções, falha/recuperação, nota, envio, chamado e refresh SSE preservam carrinho',async()=>{
-  streams.length=0;const calls=[];let estimateFails=true,orderFails=true,loads=0;
+  streams.length=0;const calls=[];let estimateFails=true,orderFails=true,loads=0,activeCall=null;
   globalThis.fetch=async(path,options={})=>{const url=String(path),method=options.method||'GET',body=options.body?JSON.parse(options.body):null;calls.push({url,method,body});
     if(url.endsWith('/estimate')){if(estimateFails){estimateFails=false;return json({error:'Estimativa indisponível'},503);}return json({totalCents:3290,items:[{productId:7,quantity:1,freeQuantity:0,lineTotalCents:3290} ]});}
     if(url.endsWith('/orders')){if(orderFails){orderFails=false;return json({error:'Envio indisponível'},503);}return json({...base,orders:[{id:41,status:'new',items:[{id:81,name:'Temaki salmão',quantity:1,unitPriceCents:3290}]}]},201);}
-    if(url.endsWith('/calls'))return json({id:5,status:'open'},201);
-    loads++;return json({...base,tab:{...base.tab,label:`Mesa ${loads}`}});
+    if(url.endsWith('/calls')){activeCall={id:5,status:'open'};return json(activeCall,201);}
+    loads++;return json({...base,call:activeCall,tab:{...base.tab,label:`Mesa ${loads}`}});
   };
   const view=render(React.createElement(CustomerOrderingPage,{route:{slug:'koi-sushi',token:'test-token'}}));
   try{
     await screen.findByRole('heading',{name:'Temakis'});
+    fireEvent.click(screen.getAllByRole('button',{name:'Adicionar Temaki salmão'})[0]);
     fireEvent.change(screen.getByLabelText('Tamanho'),{target:{value:'Grande'}});
-    fireEvent.click(screen.getByRole('button',{name:'Adicionar'}));await screen.findByText('1 item no pedido');
+    fireEvent.click(screen.getByRole('button',{name:'Adicionar ao pedido'}));await screen.findByText('1 item(ns) no pedido');
     await waitFor(()=>assert.ok(calls.some(call=>call.url.endsWith('/estimate'))));
-    fireEvent.click(screen.getByRole('button',{name:'Revisar e enviar'}));await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Revise seu pedido'})),true));
+    fireEvent.click(screen.getByRole('button',{name:'Ver pedido'}));await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Seu pedido'})),true));
     await screen.findByRole('alert');
-    assert.equal(document.querySelector('.cart-bar span')?.textContent,'Não foi possível calcular');
-    fireEvent.click(screen.getByRole('button',{name:'Tentar calcular novamente'}));
-    await waitFor(()=>assert.ok(!screen.queryByRole('button',{name:'Tentar calcular novamente'})));
-    fireEvent.change(screen.getByPlaceholderText('Observação para a cozinha (opcional)'),{target:{value:'Sem cebolinha'}});
-    fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));await screen.findByRole('alert');
-    assert.equal(Boolean(screen.queryByRole('dialog',{name:'Revise seu pedido'})),true);
-    fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));await screen.findByText('Pedido #41');
+    assert.equal(document.querySelector('.customer-cart-bar small')?.textContent,'Não foi possível calcular');
+    fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
+    await waitFor(()=>assert.ok(!screen.queryByRole('button',{name:'Tentar novamente'})));
+    fireEvent.change(screen.getByLabelText('Observação para Temaki salmão'),{target:{value:'Sem cebolinha'}});
+    await waitFor(()=>assert.equal(screen.getByRole('button',{name:'Enviar pedido à cozinha'}).disabled,false));fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));await screen.findByRole('alert');
+    assert.equal(Boolean(screen.queryByRole('dialog',{name:'Seu pedido'})),true);
+    await waitFor(()=>assert.equal(screen.getByRole('button',{name:'Enviar pedido à cozinha'}).disabled,false));fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Seu pedido'})),false));fireEvent.click(screen.getByRole('button',{name:'Minha comanda'}));await screen.findByText('Pedido #41');fireEvent.click(screen.getByRole('button',{name:'Fechar'}));
     const orderCalls=calls.filter(call=>call.url.endsWith('/orders'));
     assert.equal(orderCalls.length,2);assert.deepEqual(orderCalls[1].body.items[0],{productId:7,quantity:1,options:[{group:'Tamanho',value:'Grande'}],note:'Sem cebolinha'});
-    fireEvent.click(screen.getByRole('button',{name:'Chamar um atendente'}));await screen.findByText('Chamado enviado');
-    fireEvent.click(screen.getByRole('button',{name:'Adicionar'}));await screen.findByText('1 item no pedido');
+    fireEvent.click(screen.getByRole('button',{name:/Atendimento/}));fireEvent.click(screen.getByRole('button',{name:'Chamar garçom'}));await screen.findByText('A equipe recebeu seu chamado.');
+    fireEvent.click(screen.getAllByRole('button',{name:'Adicionar Temaki salmão'})[0]);fireEvent.click(screen.getByRole('button',{name:'Adicionar ao pedido'}));await screen.findByText('1 item(ns) no pedido');
     const before=loads;await act(async()=>streams[0].emit('orders_changed'));
-    await waitFor(()=>assert.ok(loads>before));assert.ok(screen.getByText('1 item no pedido'));
+    await waitFor(()=>assert.ok(loads>before));assert.ok(screen.getByText('1 item(ns) no pedido'));
   }finally{view.unmount();cleanup();}
 });

@@ -1,17 +1,28 @@
-import StatusBadge from '../ui/StatusBadge.jsx';
+import ModalOverlay,{ModalCard} from '../ui/ModalOverlay.jsx';
+import DialogHeader from '../ui/DialogHeader.jsx';
 import {money} from '../../../../public/shared/formatting.js';
-import {pricedItemTotal as itemTotal} from '../../services/orders/order-pricing.js';
-const orderStatusLabels={new:'Novo',preparing:'Preparando',ready:'Pronto',served:'Entregue',cancelled:'Cancelado'};
-function formatPromotionItem(item){
-  if(item.promoFreeQuantity)return `${item.promoFreeQuantity} de ${item.quantity} grátis${item.promotionName?` · ${item.promotionName}`:''}`;
-  if(item.promoDiscountQuantity)return `${item.promoDiscountQuantity} de ${item.quantity} com preço especial${item.promotionName?` · ${item.promotionName}`:''}`;
-  return item.promotionName?`Promoção: ${item.promotionName}`:'';
-}
+import {pricedItemTotal} from '../../services/orders/order-pricing.js';
+import {orderLabels,visibleFlag} from '../../services/customer/customer-ui.js';
 
-export default function CustomerTabSummary({customer,tab,orderTotal}){
-  return <>
-      <section className="menu-section" id="my-tab"><div className="section-heading"><h2>Sua comanda</h2><span>Atualizada ao vivo</span></div>
-        {!customer.orders.length?<div className="empty">Ainda não há pedidos nesta comanda. Escolha algo do cardápio para começar.</div>:<><div className="rows">{customer.orders.map(order=><article className="row" key={order.id}><div className="row-main"><div className="row-title">Pedido #{order.id} <StatusBadge status={order.status} label={orderStatusLabels[order.status]||order.status}/></div><div className="row-sub">{order.items.map(item=><span key={item.id}>{item.quantity}× {item.name}{formatPromotionItem(item)?` · ${formatPromotionItem(item)}`:''}</span>)}</div></div><strong>{money(order.items.reduce((sum,item)=>sum+itemTotal(item),0))}</strong></article>)}</div><div className="panel customer-total-panel"><div className="row-title">Festival registrado: {tab.festivalGuests} participante(s)</div><p className="subtle">O valor dos pedidos é estimado; pagamentos são feitos com a equipe do restaurante.</p><div className="cart-total"><span>Total estimado</span><span>{money(orderTotal)}</span></div></div></>}
-      </section>
-  </>;
+export default function CustomerTabSummary({customer,tab,onClose}){
+  const showItems=visibleFlag(customer.qr?.show_items),showTotal=visibleFlag(customer.qr?.show_total),showPrice=visibleFlag(customer.qr?.show_prices);
+  return <ModalOverlay onDismiss={onClose}><ModalCard className="dialog-card customer-dialog customer-tab-dialog" aria-labelledby="customer-tab-title">
+    <DialogHeader id="customer-tab-title" title="Minha comanda" onClose={onClose}/>
+    <div className="customer-tab-meta"><span>Mesa <b>{String(tab.tableNumber).padStart(2,'0')}</b> · Comanda <b>{tab.code}</b></span><span className="customer-badge is-ready">{tab.status==='closed'?'Encerrada':'Aberta'}</span></div>
+    <p className="subtle">Acompanhe os itens enviados e o total da mesa.</p>
+    <div className="customer-tab-lines">
+      {showItems&&customer.orders.map(order=><section className="customer-tab-order" key={order.id}>
+        <p className="eyebrow">Pedido #{order.id}</p>
+        {order.items.map((item,index)=><div className="customer-tab-item" key={item.id||index}>
+          <div><strong>{item.quantity} × {item.name}</strong> <span className={'customer-badge status-'+order.status}>{orderLabels[order.status]||order.status}</span>
+          {!!item.promoFreeQuantity&&<small>{item.promoFreeQuantity} como cortesia</small>}
+          {item.options?.length>0&&<small>{item.options.map(o=>`${o.group}: ${o.value}`).join(' · ')}</small>}
+          {item.note&&<small>{item.note}</small>}</div>
+          {showPrice&&<b className="dish-price">{money(pricedItemTotal(item))}</b>}
+        </div>)}
+      </section>)}
+      {showItems&&!customer.orders.length&&<p className="subtle">Ainda não há pedidos nesta comanda.</p>}
+    </div>
+    {showTotal&&customer.totalCents!=null&&<div className="customer-tab-total"><span>Total da comanda</span><strong>{money(customer.totalCents)}</strong></div>}
+  </ModalCard></ModalOverlay>;
 }

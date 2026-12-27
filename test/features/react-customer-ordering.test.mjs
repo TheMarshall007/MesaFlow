@@ -45,12 +45,14 @@ test('cliente adiciona item, consulta estimativa e envia pedido na experiência 
   const view=render(React.createElement(CustomerOrderingPage,{route:{slug:'koi-sushi',token:'test-token'}}));
   try{
     await screen.findByRole('heading',{name:'Temakis'});
-    fireEvent.click(screen.getByRole('button',{name:'Adicionar'}));
-    await screen.findByText('1 item no pedido');
+    fireEvent.click(screen.getAllByRole('button',{name:'Adicionar Temaki salmão'})[0]);
+    fireEvent.click(screen.getByRole('button',{name:'Adicionar ao pedido'}));
+    await screen.findByText('1 item(ns) no pedido');
     await waitFor(()=>assert.ok(calls.some(call=>call.url.endsWith('/estimate'))));
-    fireEvent.click(screen.getByRole('button',{name:'Revisar e enviar'}));
-    await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Revise seu pedido'})),true));
+    fireEvent.click(screen.getByRole('button',{name:'Ver pedido'}));
+    await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Seu pedido'})),true));
     fireEvent.click(screen.getByRole('button',{name:'Enviar pedido à cozinha'}));
+    fireEvent.click(screen.getByRole('button',{name:'Minha comanda'}));
     await screen.findByText('Pedido #41');
     const orderCall=calls.find(call=>call.url.endsWith('/orders'));
     assert.equal(orderCall.method,'POST');

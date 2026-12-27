@@ -34,3 +34,10 @@
   .shared-modal-overlay>.dialog-card{padding:20px 16px}
   .shared-modal-overlay>.dialog-card:has(>.modal-header){padding:0}
 }
+
+.shared-modal-overlay>.dialog-card{scrollbar-width:thin;scrollbar-color:#b29458 transparent}
+.shared-modal-overlay>.dialog-card::-webkit-scrollbar{width:6px;height:6px}
+.shared-modal-overlay>.dialog-card::-webkit-scrollbar-track{background:transparent}
+.shared-modal-overlay>.dialog-card::-webkit-scrollbar-thumb{background:#a88a50;border-radius:8px}
+.shared-modal-overlay .dialog-close,.customer-service-panel .dialog-close{display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid #766342;border-radius:50%;background:#28231b;color:#e5c68e;cursor:pointer;line-height:1}
+.shared-modal-overlay .dialog-close:focus-visible,.customer-service-panel .dialog-close:focus-visible{outline:2px solid #e5c68e;outline-offset:2px}
