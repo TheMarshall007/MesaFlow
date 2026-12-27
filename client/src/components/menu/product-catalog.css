@@ -16,9 +16,11 @@
 .catalog-product h3{margin:0;color:#efd6a8;overflow-wrap:anywhere}
 .catalog-product-description{color:#bcb4a7;font-size:.9rem;overflow-wrap:anywhere}
 .catalog-product-price{color:#efd6a8;font-weight:700;margin:10px 0 4px}
-.catalog-product-edit{align-self:start;margin:0 16px 16px}
+.catalog-product-edit{align-self:flex-end;margin:auto 16px 16px}
 .catalog-products-items.is-list .catalog-product{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center}
-.is-list .catalog-product-photo{aspect-ratio:1;height:100%;min-height:96px}
+.is-list .catalog-product-photo{position:relative;aspect-ratio:auto;width:100%;min-width:0;height:100%;min-height:96px;overflow:hidden}
+.is-list .catalog-product-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.is-list .catalog-product-info{min-width:0;overflow-wrap:anywhere}
 .is-list .catalog-product-category{margin-top:4px}
 .is-list .catalog-product-edit{align-self:center;margin:12px}
 .product-editor-section,.product-option-groups{display:grid;gap:12px;border-bottom:1px solid #51432e;padding:6px 0 20px}
@@ -42,8 +44,17 @@
 @media(max-width:620px){
  .product-editor-fields,.product-editor-checks{grid-template-columns:1fr}
  .catalog-products-items.is-list .catalog-product{grid-template-columns:76px minmax(0,1fr)}
- .is-list .catalog-product-edit{grid-column:2;justify-self:start;margin:0 12px 12px}
+ .is-list .catalog-product-edit{grid-column:2;justify-self:end;margin:0 12px 12px}
  .is-list .catalog-product-photo{grid-row:span 2}
  .image-picker-field{align-items:flex-start}
  .image-picker-preview{width:58px;height:58px}
 }
+
+/* Ações dos grupos e escolhas do editor */
+.product-editor-dialog .catalog-option-group{display:grid;gap:14px;min-width:0}
+.catalog-option-choices{display:grid;gap:12px}
+.catalog-option-choice{display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:end;gap:8px}
+.catalog-option-delete{width:36px;height:36px;display:grid;place-items:center;border:1px solid #66503a;border-radius:10px;background:#29231c;color:#e7bd89;cursor:pointer}
+.catalog-option-delete:hover{border-color:#d88c78;color:#ffb5a1}
+.catalog-option-delete:focus-visible,.catalog-option-actions button:focus-visible{outline:2px solid #d6b77e;outline-offset:2px}
+.catalog-option-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:12px}

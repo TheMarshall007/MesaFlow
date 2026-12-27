@@ -69,3 +69,17 @@ test('upload com falha mantém diálogo para retry sem duplicar produto',async()
     await waitFor(()=>assert.equal(calls.length,3));assert.equal(calls[2].method,'PATCH');assert.ok(calls[2].url.endsWith('/products/92'));
   }finally{view.unmount();cleanup();}
 });
+
+test('ações dos grupos removem escolhas e grupos pelo nome acessível',()=>{
+  const view=render(React.createElement(ProductEditorDialog,{slug:'koi-sushi',product,categories:[{id:2,name:'Temakis'}],onClose:()=>{},onSaved:()=>{}}));
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Remover escolha 2 do grupo 1'}));
+    assert.equal(screen.queryByLabelText('Escolha 2'),null);
+    fireEvent.click(screen.getByRole('button',{name:'Adicionar escolha'}));
+    assert.ok(screen.getByLabelText('Escolha 2'));
+    fireEvent.click(screen.getByRole('button',{name:'Remover grupo'}));
+    assert.ok(screen.getByText(/Sem opções configuradas/));
+    fireEvent.click(screen.getByRole('button',{name:'Adicionar grupo'}));
+    assert.ok(screen.getByRole('group',{name:'Grupo 1'}));
+  }finally{view.unmount();cleanup();}
+});

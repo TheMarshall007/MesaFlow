@@ -1,7 +1,7 @@
 import DialogActions from '../ui/DialogActions.jsx';
 import FeedbackMessage from '../ui/FeedbackMessage.jsx';
 import DialogHeader from '../ui/DialogHeader.jsx';
-import PanelHeader from '../ui/PanelHeader.jsx';
+import ProductOptionGroups from './ProductOptionGroups.jsx';
 import FormField from '../ui/FormField.jsx';
 import ModalOverlay, {ModalCard} from '../ui/ModalOverlay.jsx';
 import {useState} from 'react';
@@ -18,7 +18,6 @@ export default function ProductEditorDialog({slug,product,categories,onClose,onS
   const [options,setOptions]=useState(()=>source.options||[]);
   const [image,setImage]=useState(null),[savedProductId,setSavedProductId]=useState(null),[saving,setSaving]=useState(false),[error,setError]=useState('');
   function update(key,value){setValues(current=>({...current,[key]:value}));}
-  function updateOption(index,change){setOptions(current=>current.map((option,optionIndex)=>optionIndex===index?{...option,...change}:option));}
   async function submit(event){
     event.preventDefault();setSaving(true);setError('');
     try{
@@ -53,7 +52,7 @@ export default function ProductEditorDialog({slug,product,categories,onClose,onS
     <CheckboxField label="Elegível a benefício de festival" description="" checked={values.festivalEligible} onChange={event=>update('festivalEligible',event.target.checked)}/>
     <CheckboxField label="Vender unidades acima do benefício" description="" checked={values.sellsExtra} onChange={event=>update('sellsExtra',event.target.checked)}/>
     </div></section>
-    <section className="product-option-groups"><PanelHeader><div><h3>Opções para o cliente</h3><p className="subtle">Adicione grupos de escolha, como tipo de arroz ou tamanho.</p></div><button type="button" className="button small ghost" onClick={()=>setOptions(current=>[...current,{name:'',choices:['']}])}>Adicionar grupo</button></PanelHeader>{options.length?options.map((option,index)=><fieldset className="panel product-option-group" key={`option-${index}`}><legend>Grupo {index+1}</legend><FormField>Nome do grupo<input required value={option.name} onChange={event=>updateOption(index,{name:event.target.value})} placeholder="Ex.: Tipo de arroz"/></FormField><div className="product-option-choices">{option.choices.map((choice,choiceIndex)=><label className="field product-option-choice" key={`choice-${choiceIndex}`}>Escolha {choiceIndex+1}<span><input required value={choice} onChange={event=>updateOption(index,{choices:option.choices.map((value,current)=>current===choiceIndex?event.target.value:value)})} placeholder="Ex.: Normal"/><button type="button" className="button small ghost" aria-label={`Remover escolha ${choiceIndex+1} do grupo ${index+1}`} onClick={()=>updateOption(index,{choices:option.choices.filter((_,current)=>current!==choiceIndex)})}>Remover</button></span></label>)}</div><div className="row-actions"><button type="button" className="button small ghost" onClick={()=>updateOption(index,{choices:[...option.choices,'']})}>Adicionar escolha</button><button type="button" className="button small ghost" onClick={()=>setOptions(current=>current.filter((_,optionIndex)=>optionIndex!==index))}>Remover grupo</button></div></fieldset>):<div className="product-option-empty">Sem opções configuradas. O produto será adicionado sem escolhas extras.</div>}</section>
+    <ProductOptionGroups options={options} setOptions={setOptions}/>
     <section className="product-editor-section"><h3>Foto</h3><ImagePickerField value={image} onChange={setImage} currentUrl={product?.imageUrl} disabled={saving}/></section>
     {error&&<FeedbackMessage>{error}</FeedbackMessage>}<DialogActions><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving}>{saving?'Salvando…':product?'Salvar alterações':'Cadastrar produto'}</button></DialogActions>
   </ModalCard></ModalOverlay>;
