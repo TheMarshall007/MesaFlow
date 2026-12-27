@@ -38,3 +38,21 @@ test('acesso direto a cargos limita a navegação para gestão de equipe',()=>{
   assert.equal(Boolean(screen.queryByRole('button',{name:'Identidade visual'})),false);
   assert.equal(Boolean(screen.queryByRole('button',{name:'Padrão da casa'})),false);
 });
+
+test('prévia acompanha nome e cor sem salvar',()=>{
+  mount();
+  const preview=screen.getByLabelText('Prévia da identidade visual');
+  fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Casa Nova'}});
+  fireEvent.change(screen.getByLabelText('Cor principal'),{target:{value:'#abcdef'}});
+  assert.equal(within(preview).getByText('Casa Nova').textContent,'Casa Nova');
+  assert.equal(preview.style.getPropertyValue('--preview-color'),'#abcdef');
+  assert.equal(requests.length,0);
+});
+test('opções QR usam campos acessíveis e cartões inativos não exibem zero',()=>{
+  mount({...initial,cards:[{id:9,code:'C009',active:0,assigned_tab_id:0}]});
+  fireEvent.click(screen.getByRole('button',{name:'Padrão da casa'}));
+  assert.equal(screen.getByRole('checkbox',{name:'Aceitar pedidos'}).checked,true);
+  fireEvent.click(screen.getByRole('button',{name:'Cartões físicos'}));
+  assert.equal(screen.getByText('Inativo').closest('article').textContent.includes('0Mesa'),false);
+  assert.equal(Boolean(screen.getByText('Inativo').closest('article').querySelector('.row-sub')),false);
+});

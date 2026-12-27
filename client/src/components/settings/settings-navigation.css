@@ -1,7 +1,7 @@
 .settings-layout{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start;gap:24px;margin-top:22px}
 .settings-navigation{position:sticky;top:16px;padding:14px;border:1px solid #39362e;border-radius:18px;background:#1a1a18;display:grid;gap:16px}
 .settings-nav-heading{display:block;color:#c0ad8a;font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin:0 8px 6px}
-.settings-nav-links{display:grid;gap:3px}
+.settings-nav-links{display:grid;gap:3px;margin-left:8px;padding-left:10px;border-left:1px solid #59482f}
 .settings-nav-links button,.settings-nav-toggle{font:inherit;text-align:left;color:#c1b8a6;background:transparent;border:1px solid transparent;border-radius:9px;padding:9px 10px;cursor:pointer}
 .settings-nav-links button:hover,.settings-nav-links button[aria-current="page"]{background:#342b1e;color:#f2d7a5;border-color:#685333}
 .settings-nav-links button:focus-visible,.settings-nav-toggle:focus-visible{outline:2px solid #b29458;outline-offset:2px}
@@ -17,3 +17,19 @@
   .settings-nav-links{display:none;padding:0 0 6px 10px}
   .settings-nav-group.is-expanded .settings-nav-links{display:grid}
 }
+
+.settings-actions{justify-content:flex-end}
+.settings-rule-form{display:grid;gap:14px;margin-bottom:20px}
+.settings-content .settings-table{margin-top:16px}
+.settings-content .checkbox-field{min-width:0}
+
+.settings-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;border:1px solid #39362e;border-radius:14px;padding:14px;min-width:0}
+.settings-options legend{padding:0 6px;color:#e6cca0;font-weight:600}
+.brand-preview{display:grid;gap:10px;padding:16px;border:1px solid #39362e;border-radius:14px;background:#1b1c19}
+.brand-preview-mark{display:flex;align-items:center;gap:12px;color:var(--preview-color)}
+.brand-preview-mark span,.brand-preview-mark img{width:44px;height:44px;border:1px solid var(--preview-color);border-radius:10px;display:grid;place-items:center;object-fit:contain;font-size:1.5rem}
+.brand-preview small{color:#b7ac98}
+.settings-record-list .staff-member{padding:18px 20px;gap:14px;border:1px solid #39362e;border-radius:16px;background:linear-gradient(110deg,#24211b,#1b1c19)}
+.settings-record-list .row-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.settings-record-list .row-actions{margin-left:auto;justify-content:flex-end}
+@media(max-width:620px){.settings-record-list .row-actions{width:100%}}
