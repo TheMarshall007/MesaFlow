@@ -18,3 +18,7 @@
 .settings-page .settings-toggle{display:flex;align-items:center;gap:9px;min-width:0;color:var(--text);font-size:13px;cursor:pointer}
 .settings-page .settings-toggle input[type=checkbox]{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--gold)}
 .settings-page .settings-toggle:focus-within{outline:2px solid var(--gold);outline-offset:3px}
+
+.tab-selection-modes{display:flex;flex-wrap:wrap;gap:8px}
+.table-operations .panel-head>.row-actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:620px){.tab-selection-modes>.button{flex:1 1 auto}}

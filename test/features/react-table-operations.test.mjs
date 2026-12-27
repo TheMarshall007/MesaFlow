@@ -67,3 +67,42 @@ test('detalhes em Mesas exibem total com desconto e cortesia da API',()=>{
     assert.match(dialog.textContent,/25,00/);
   }finally{view.unmount();cleanup();}
 });
+
+test('seleciona comanda aberta da mesa no modo de cartões sem criar outra',()=>{
+  const data=fixture({qrSettings:{qr_mode:'cards'},tabs:[{...tab,status:'open',closed_at:null},{...tab,id:2,code:'KOI-002',status:'open',closed_at:null}],cards:[{id:3,code:'CARD-03',active:1}]});
+  const view=render(React.createElement(TableOperationsPage,{slug:'koi-sushi',data,onRefresh:async()=>{}}));
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Abrir comanda'}));
+    const dialog=screen.getByRole('dialog',{name:'Mesas e comandas'});
+    fireEvent.change(within(dialog).getByLabelText('Comanda aberta'),{target:{value:'2'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Ver comanda'}));
+    assert.ok(screen.getByRole('dialog',{name:'Comanda da mesa 1'}));
+  }finally{view.unmount();cleanup();}
+});
+
+test('vincula cartão disponível sem nome curto',async()=>{
+  const calls=[];
+  globalThis.fetch=async(path,options={})=>{calls.push({path:String(path),body:JSON.parse(options.body)});return new Response(JSON.stringify({tabs:[{id:3,code:'KOI-003'}]}),{status:201,headers:{'content-type':'application/json'}});};
+  const data=fixture({qrSettings:{qr_mode:'cards'},tabs:[],cards:[{id:3,code:'CARD-03',active:1}]});
+  const view=render(React.createElement(TableOperationsPage,{slug:'koi-sushi',data,onRefresh:async()=>{}}));
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Abrir comanda'}));
+    const dialog=screen.getByRole('dialog',{name:'Mesas e comandas'});
+    assert.equal(within(dialog).queryByLabelText('Nome curto'),null);
+    fireEvent.change(within(dialog).getByLabelText('Cartão físico disponível'),{target:{value:'3'}});
+    fireEvent.click(dialog.querySelector('button[type="submit"]'));
+    await waitFor(()=>assert.ok(calls.some(c=>c.path.endsWith('/cards/assign')&&c.body.tableId===1&&c.body.cardIds[0]===3)));
+  }finally{view.unmount();cleanup();}
+});
+
+test('abertura por QR fixo envia somente a mesa',async()=>{
+  const calls=[];
+  globalThis.fetch=async(path,options={})=>{calls.push({path:String(path),body:JSON.parse(options.body)});return new Response(JSON.stringify({id:3,code:'KOI-003'}),{status:201,headers:{'content-type':'application/json'}});};
+  const view=render(React.createElement(TableOperationsPage,{slug:'koi-sushi',data:fixture({tabs:[]}),onRefresh:async()=>{}}));
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Abrir comanda'}));
+    const dialog=screen.getByRole('dialog',{name:'Mesas e comandas'});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Abrir comanda'}));
+    await waitFor(()=>assert.ok(calls.some(c=>c.path.endsWith('/tabs')&&c.body.tableId===1&&!('label' in c.body))));
+  }finally{view.unmount();cleanup();}
+});
