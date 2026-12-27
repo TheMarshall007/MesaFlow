@@ -15,7 +15,7 @@ export function OrderActions({order,permissions,onStatus}){
   if(order.status==='new'&&(permissions.advanceOrders||permissions.updateOrderStatus))buttons.push(['preparing','Iniciar']);
   if(order.status==='preparing'&&(permissions.advanceOrders||permissions.updateOrderStatus))buttons.push(['ready','Pronto']);
   if(order.status==='ready'&&permissions.markOrdersServed)buttons.push(['served','Entregue']);
-  if(permissions.cancelOrders||permissions.updateOrderStatus)buttons.push(['cancelled','Cancelar']);
+  if(permissions.cancelOrders&& !['served','cancelled'].includes(order.status))buttons.push(['cancelled','Cancelar']);
   return <div className="row-actions">{buttons.map(([status,label])=><button className={`button small ${status==='cancelled'?'ghost':''}`} type="button" key={status} onClick={()=>onStatus(order,status)}>{label}</button>)}</div>;
 }
 

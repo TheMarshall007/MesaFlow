@@ -1,20 +1,18 @@
 import {useNotifications} from '../../components/ui/NotificationProvider.jsx';
-import {KitchenOrderCard,BatchCard} from '../../components/kitchen/KitchenCards.jsx';
+import OrderQueue from '../../components/orders/OrderQueue.jsx';
+import useOrderViewPreferences from '../../hooks/team/useOrderViewPreferences.js';
 import DialogActions from '../../components/ui/DialogActions.jsx';
 import FeedbackMessage from '../../components/ui/FeedbackMessage.jsx';
 import DialogHeader from '../../components/ui/DialogHeader.jsx';
 import FormField from '../../components/ui/FormField.jsx';
-import OrderCard from '../../components/orders/OrderCard.jsx';
 import {useModalActions} from '../../components/ui/ModalProvider.jsx';
 import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 
 import {requestJson} from '../../services/api.js';
-import {getKitchenLaneEntries,kitchenGroupingSummary} from '../../services/kitchen/order-groups.js';
 
 
 
-const stages=[['new','Novo'],['preparing','Preparando'],['ready','Pronto']];
 const staffPath=slug=>`/api/restaurants/${encodeURIComponent(slug)}/staff`;
 
 function SuggestionDialog({products,eligibleProductIds,onClose,onSubmit}){
@@ -32,12 +30,9 @@ function SuggestionDialog({products,eligibleProductIds,onClose,onSubmit}){
 export default function KitchenQueuePage({slug,initialState}){
   const {notify}=useNotifications();
   const {confirm:confirmModal}=useModalActions();
-  const [data,setData]=useState(initialState),[view,setView]=useState(()=>{try{return localStorage.getItem(`mesaflow:kitchen-view:${slug}`)||'list';}catch{return 'list';}});
-  const [prioritizeOldest,setPrioritizeOldest]=useState(()=>{try{return localStorage.getItem(`mesaflow:kitchen-prioritize-oldest:${slug}`)==='true';}catch{return false;}});
-  const [suggesting,setSuggesting]=useState(false),[tick,setTick]=useState(0);
+  const [data,setData]=useState(initialState),[suggesting,setSuggesting]=useState(false);
   const permissions=data.currentUser.permissions||{},grouping=data.kitchenGrouping||{enabled:false,eligibleProductIds:[]};
-  const orders=data.orders.filter(order=>!['served','cancelled'].includes(order.status));
-  const availableBatches=useMemo(()=>kitchenGroupingSummary(orders,grouping.eligibleProductIds),[orders,grouping.eligibleProductIds]);
+  const [preferences,setPreferences]=useOrderViewPreferences(slug,data.currentUser.id,'kitchen',Boolean(grouping.enabled));
 
   const load=useCallback(async()=>setData(await requestJson(`${staffPath(slug)}/state`)),[slug]);
   useEffect(()=>{
@@ -45,8 +40,7 @@ export default function KitchenQueuePage({slug,initialState}){
     const refresh=()=>load().catch(error=>notify(error.message,{type:'error'}));
     const recoveryPoll=setInterval(refresh,10000);
     stream.addEventListener('orders_changed',refresh);stream.addEventListener('calls_changed',refresh);stream.addEventListener('kitchen_grouping_changed',refresh);
-    const clock=setInterval(()=>setTick(value=>value+1),1000);
-    return ()=>{stream.close();clearInterval(clock);clearInterval(recoveryPoll);};
+    return ()=>{stream.close();clearInterval(recoveryPoll);};
   },[load,slug]);
 
   async function changeStatus(order,status){
@@ -55,35 +49,17 @@ export default function KitchenQueuePage({slug,initialState}){
     catch(error){notify(error.message,{type:'error'});}
   }
 
-  async function setGrouping(enabled){
-    try{await requestJson(`${staffPath(slug)}/kitchen-grouping`,{method:'PATCH',body:JSON.stringify({enabled})});await load();}
-    catch(error){notify(error.message,{type:'error'});}
-  }
-
   async function submitSuggestion(input){
     await requestJson(`${staffPath(slug)}/kitchen-grouping/recommendations`,{method:'POST',body:JSON.stringify(input)});
     notify('Recomendação enviada para a gerência.');
   }
 
-  function changeView(next){setView(next);try{localStorage.setItem(`mesaflow:kitchen-view:${slug}`,next);}catch{}}
-  function changePriority(next){setPrioritizeOldest(next);try{localStorage.setItem(`mesaflow:kitchen-prioritize-oldest:${slug}`,String(next));}catch{}}
-
   return <>
     <header className="topbar"><a className="wordmark" href={`/r/${encodeURIComponent(slug)}/equipe`}><span className="mark">M</span><span>{data.restaurant.name}</span></a><div className="top-meta"><span className="live-dot"/><span>Fila da cozinha ao vivo</span><button className="text-button" onClick={async()=>{try{await requestJson(`${staffPath(slug)}/logout`,{method:'POST'});location.assign(`/r/${encodeURIComponent(slug)}/equipe`);}catch(error){notify(error.message,{type:'error'});}}}>Sair</button></div></header>
     <main className="page kitchen-page"><section className="hero"><div><p className="eyebrow">COZINHA · {data.restaurant.name}</p><h1>Fila de preparo.</h1><p>Pedidos ativos, agrupados por estado.</p></div></section>
-      <section className="kitchen-toolbar"><div className="kitchen-view-toggle" role="group" aria-label="Visualização dos pedidos"><button type="button" aria-pressed={view==='list'} className={view==='list'?'active':''} onClick={()=>changeView('list')}>Lista</button><button type="button" aria-pressed={view==='kanban'} className={view==='kanban'?'active':''} onClick={()=>changeView('kanban')}>Quadro</button></div>
-        <button type="button" className="button small ghost" onClick={()=>changePriority(!prioritizeOldest)} aria-pressed={prioritizeOldest}>{prioritizeOldest?'Prioridade por espera ativa':'Ordenar por espera'}</button>
-        {permissions.kitchenQueue&&<><label className="kitchen-grouping-toggle"><input type="checkbox" checked={Boolean(grouping.enabled)} onChange={event=>setGrouping(event.target.checked)}/> Agrupar iguais</label><span className={grouping.enabled?'kitchen-grouping-summary':'kitchen-grouping-opportunities'}>{grouping.enabled?`${availableBatches.unitCount} itens em ${availableBatches.batchCount} lotes`:availableBatches.batchCount?`${availableBatches.batchCount} lotes possíveis`:'Nenhum lote possível agora'}</span>{!permissions.manageSettings&&<button type="button" className="button small ghost" onClick={()=>setSuggesting(true)}>Sugerir produto</button>}</>}
-      </section>
-
-      <div className={view==='kanban'?'kitchen-kanban':'kitchen-list'}>{stages.map(([status,label])=>{
-        const stageOrders=orders.filter(order=>order.status===status);
-        const entries=getKitchenLaneEntries(stageOrders,grouping,prioritizeOldest);
-        const ordersWithIndividualItems=new Set(entries.filter(entry=>entry.kind==='order').map(entry=>entry.order.id));
-        return <section className="kitchen-stage panel" key={status}><header className="kitchen-stage-heading"><h2>{label}</h2><span>{stageOrders.length} pedidos</span></header>
-          {!entries.length?<p className="empty">Nenhum pedido nesta etapa.</p>:<div className="kitchen-stage-entries">{entries.map(entry=>entry.kind==='batch'?<BatchCard key={entry.key} batch={entry.batch} permissions={permissions} onStatus={changeStatus} prioritizeOldest={prioritizeOldest} ordersWithIndividualItems={ordersWithIndividualItems}/>:<KitchenOrderCard key={entry.key} order={entry.order} items={entry.items} permissions={permissions} onStatus={changeStatus} partial={grouping.enabled&&entry.items.length<entry.order.items.length}/>)}</div>}
-        </section>;
-      })}</div>
+      <OrderQueue orders={data.orders} eligibleProductIds={grouping.eligibleProductIds} preferences={preferences} onPreferencesChange={setPreferences}
+        permissions={permissions} onStatus={changeStatus} allowGrouping={Boolean(permissions.kitchenQueue)}
+        toolbarExtra={permissions.kitchenQueue&&!permissions.manageSettings?<button type="button" className="button small ghost" onClick={()=>setSuggesting(true)}>Sugerir produto</button>:null}/>
       <p className="footer-note">Avançar o preparo e confirmar a entrega dependem das permissões da equipe.</p>
     </main>
     {suggesting&&<SuggestionDialog products={data.products||[]} eligibleProductIds={grouping.eligibleProductIds||[]} onClose={()=>setSuggesting(false)} onSubmit={submitSuggestion}/>}
