@@ -73,6 +73,12 @@ test('jornada integrada do cliente: QR, estimativa, envio, SSE e recarga sem dup
       const stored=db.prepare(`SELECT o.id,o.status,i.quantity,i.options_json,i.note FROM orders o JOIN order_items i ON i.order_id=o.id JOIN tabs t ON t.id=o.tab_id WHERE t.customer_token=?`).all(token);
       assert.equal(stored.length,1);assert.equal(stored[0].quantity,1);assert.deepEqual(JSON.parse(stored[0].options_json),[{group:'Arroz',value:'Sem arroz'}]);assert.equal(stored[0].note,'Sem cebolinha');
       const beforeReload=stored[0].id;
+      const publicView=await (await request('/api/public/koi-sushi/tab/'+token)).json();
+      const expected=db.prepare("SELECT SUM((i.quantity-i.promo_free_quantity-i.promo_discount_quantity)*i.unit_price_cents +i.promo_discount_quantity*COALESCE(i.promo_discount_price_cents,i.unit_price_cents)) AS total FROM order_items i JOIN orders o ON o.id=i.order_id JOIN tabs t ON t.id=o.tab_id WHERE t.customer_token=? AND o.status!='cancelled'").get(token).total;
+      assert.equal(publicView.totalCents,expected);
+      fireEvent.click(screen.getByRole('button',{name:'Minha comanda'}));
+      assert.equal(Boolean(screen.getByText('Total da comanda')),true);
+      fireEvent.click(screen.getByRole('button',{name:'Fechar'}));
       await streams[0].ready;
       const login=await request('/api/restaurants/koi-sushi/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'gerente',pin:'1234',password:'1234'})});
       assert.equal(login.status,200,'sessão da equipe usada para avançar o pedido');

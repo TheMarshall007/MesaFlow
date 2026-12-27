@@ -72,3 +72,12 @@
  .customer-dish-featured .dish-copy{grid-column:1;grid-row:2;padding:18px}.customer-section-heading h2{font-size:27px}
  .customer-service-widget{right:12px;bottom:12px}.customer-notice{bottom:105px}
 }
+
+.customer-category + .customer-category{margin-top:28px}
+.customer-table-label{line-height:1.4}
+.customer-service-fab .service-chevron{width:22px;height:22px;flex:0 0 22px;display:block}
+@media(max-width:700px){
+  .customer-header-actions>.customer-table-label{display:block}
+  .customer-header-actions{gap:8px;font-size:11px}
+  .customer-category + .customer-category{margin-top:22px}
+}

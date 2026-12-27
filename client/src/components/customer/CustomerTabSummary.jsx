@@ -1,5 +1,6 @@
 import ModalOverlay,{ModalCard} from '../ui/ModalOverlay.jsx';
 import DialogHeader from '../ui/DialogHeader.jsx';
+import DialogTotal from '../ui/DialogTotal.jsx';
 import {money} from '../../../../public/shared/formatting.js';
 import {pricedItemTotal} from '../../services/orders/order-pricing.js';
 import {orderLabels,visibleFlag} from '../../services/customer/customer-ui.js';
@@ -23,6 +24,6 @@ export default function CustomerTabSummary({customer,tab,onClose}){
       </section>)}
       {showItems&&!customer.orders.length&&<p className="subtle">Ainda não há pedidos nesta comanda.</p>}
     </div>
-    {showTotal&&customer.totalCents!=null&&<div className="customer-tab-total"><span>Total da comanda</span><strong>{money(customer.totalCents)}</strong></div>}
+    {showTotal&&customer.totalCents!=null&&<DialogTotal label="Total da comanda" value={money(customer.totalCents)}/>}
   </ModalCard></ModalOverlay>;
 }

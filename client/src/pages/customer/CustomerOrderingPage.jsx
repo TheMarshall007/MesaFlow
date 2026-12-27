@@ -12,6 +12,7 @@ import QuantityStepper from '../../components/orders/QuantityStepper.jsx';
 import OrderLine from '../../components/orders/OrderLine.jsx';
 import ModalOverlay,{ModalCard} from '../../components/ui/ModalOverlay.jsx';
 import DialogHeader from '../../components/ui/DialogHeader.jsx';
+import DialogTotal from '../../components/ui/DialogTotal.jsx';
 
 const tabPath=(slug,token,suffix='')=>`/api/public/${encodeURIComponent(slug)}/tab/${encodeURIComponent(token)}${suffix}`;
 export default function CustomerOrderingPage({route}){
@@ -79,7 +80,7 @@ export default function CustomerOrderingPage({route}){
   return <div className="customer-experience">
     <header className="customer-menu-header"><div className="customer-shell header-inner">
       <div className="customer-brand">{restaurant.logoUrl?<img src={restaurant.logoUrl} alt=""/>:<span className="customer-mark">M</span>}{restaurant.name}</div>
-      <div className="customer-header-actions"><span>Mesa {tab.tableNumber}</span><button className="button ghost" onClick={()=>setTabOpen(true)}>Minha comanda</button></div>
+      <div className="customer-header-actions"><span className="customer-table-label">Mesa {tab.tableNumber} · Comanda {tab.code}</span><button className="button ghost" onClick={()=>setTabOpen(true)}>Minha comanda</button></div>
     </div></header>
     <main className="customer-shell customer-menu-main">
       <section className="customer-intro"><p className="eyebrow">{restaurant.name} · Cardápio</p><h1>Sabores da casa.</h1><p>Escolha seus pratos e envie o pedido para a cozinha.</p></section>
@@ -106,7 +107,7 @@ export default function CustomerOrderingPage({route}){
           <button type="button" className="link-button" onClick={()=>updateCart(item.key,{quantity:0})}>Remover</button></QuantityStepper>
         <input className="note-input" aria-label={`Observação para ${item.product.name}`} maxLength={240} value={item.note} onChange={e=>updateCart(item.key,{note:e.target.value})} placeholder="Observação opcional"/>
       </div>{showPrice&&<strong>{line?money(line.lineTotalCents):'Calculando…'}</strong>}</OrderLine>;})}</div>
-      {showTotal&&<div className="customer-tab-total"><span>Total estimado</span><strong>{estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Indisponível':'Calculando…'}</strong></div>}
+      {showTotal&&<DialogTotal label="Total estimado" value={estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Indisponível':'Calculando…'}/>}
       {estimate?.error&&<><p role="alert" className="error-message">{estimate.error}</p><button type="button" className="button ghost" onClick={()=>setEstimateRetry(v=>v+1)}>Tentar novamente</button></>}
       {orderError&&<p role="alert" className="error-message">{orderError}</p>}
       <button type="submit" className="button primary full" disabled={sending||!items.length||!estimate||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button>

@@ -29,7 +29,7 @@ export default function CustomerServiceWidget({call,onCall,busy,cartVisible}){
     </section>}
     <button type="button" className="customer-service-fab" data-status={current?.status||'idle'} aria-expanded={Boolean(current&&expanded)}
       onClick={()=>current?setExpanded(v=>!v):(setError(''),setDialog(true))}>
-      <span aria-hidden="true">✦</span>{callLabels[current?.status]||'Atendimento'}<span aria-hidden="true">{current&&expanded?'⌃':'⌄'}</span>
+      <span aria-hidden="true">✦</span>{callLabels[current?.status]||'Atendimento'}<svg className="service-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d={current&&expanded?"m6 15 6-6 6 6":"m6 9 6 6 6-6"}/></svg>
     </button>
     {dialog&&<ModalOverlay onDismiss={()=>{if(!busy)setDialog(false);}}><ModalCard as="form" className="dialog-card customer-dialog" aria-labelledby="call-title" onSubmit={submit}>
       <DialogHeader id="call-title" eyebrow="Atendimento" title="Chamar garçom" onClose={()=>setDialog(false)} disabled={busy}/>

@@ -41,3 +41,5 @@
 .shared-modal-overlay>.dialog-card::-webkit-scrollbar-thumb{background:#a88a50;border-radius:8px}
 .shared-modal-overlay .dialog-close,.customer-service-panel .dialog-close{display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid #766342;border-radius:50%;background:#28231b;color:#e5c68e;cursor:pointer;line-height:1}
 .shared-modal-overlay .dialog-close:focus-visible,.customer-service-panel .dialog-close:focus-visible{outline:2px solid #e5c68e;outline-offset:2px}
+
+.dialog-total{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #645337;padding-top:14px;color:#e5c68e;font-weight:700}
