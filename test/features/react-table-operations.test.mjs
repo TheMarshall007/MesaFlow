@@ -55,3 +55,15 @@ test('fechamento revisa pedido pendente antes de enviar confirmação de encerra
     assert.ok(dialog);
   }finally{view.unmount();cleanup();}
 });
+
+test('detalhes em Mesas exibem total com desconto e cortesia da API',()=>{
+  const data=fixture({orders:[{id:88,tab_id:1,status:'served',items:[
+    {id:880,name:'Temaki',quantity:3,unitPriceCents:1500,promoFreeQuantity:1,promoDiscountQuantity:1,promoDiscountPriceCents:1000}
+  ]}]});
+  const view=render(React.createElement(TableOperationsPage,{slug:'koi-sushi',data,onRefresh:async()=>{}}));
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Ver comanda'}));
+    const dialog=screen.getByRole('dialog',{name:'Comanda da mesa 1'});
+    assert.match(dialog.textContent,/25,00/);
+  }finally{view.unmount();cleanup();}
+});
