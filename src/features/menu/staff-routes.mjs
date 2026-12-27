@@ -1,5 +1,5 @@
 export function createMenuStaffRoutes(dependencies) {
-  const {db,body,send:sendJson,fail:failJson,hasAdminAccess,can,uploadedProductImage,uploadRoot,resolve,dirname,mkdir,writeFile,applyActivePromotionsToOpenTabs,promotionDateError,promotionProductPrice}=dependencies;
+  const {db,body,send:sendJson,fail:failJson,hasAdminAccess,can,uploadedProductImage,uploadRoot,resolve,dirname,mkdir,writeFile,applyActivePromotionsToOpenTabs,promotionDateError,promotionProductPrice,updateProductPreparation,publishOrderChange}=dependencies;
   return async function menuStaffRoutes(req,res,{sub,restaurant,user}) {
     const send=(...args)=>{sendJson(...args);return true;};
     const fail=(...args)=>{failJson(...args);return true;};
@@ -8,16 +8,21 @@ export function createMenuStaffRoutes(dependencies) {
             if(!can(user,'manageProducts'))return fail(res,403,'Somente gerente');const input=await body(req),name=String(input.name??'').trim(),price=Number(input.priceCents);
             if(!name||!Number.isInteger(price)||price<0||price>100000000||!['menu','festival'].includes(input.kind))return fail(res,400,'Confira nome, tipo e preço');
             const options=Array.isArray(input.options)?input.options:[];if(options.some(x=>!String(x.name??'').trim()||!Array.isArray(x.choices)))return fail(res,400,'Opções inválidas');const categoryId=Number(input.categoryId)||null;if(categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND restaurant_id=?').get(categoryId,restaurant.id))return fail(res,400,'Categoria inválida');
+            if(input.requiresPrep!==undefined&&typeof input.requiresPrep!=='boolean')return fail(res,400,'Configuração de preparo inválida');
             const result=db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents,options_json,festival_eligible,sells_extra,available)
               VALUES (?,?,?,?,?,?,?,?,?,?)`).run(restaurant.id,categoryId,name,String(input.description??'').slice(0,240),input.kind,price,JSON.stringify(options),input.festivalEligible?1:0,input.sellsExtra===false?0:1,input.available===false?0:1);
-            return send(res,201,{id:Number(result.lastInsertRowid)});
+            const id=Number(result.lastInsertRowid);db.prepare('UPDATE products SET requires_prep=? WHERE id=?').run(Number(input.requiresPrep??input.kind!=='festival'),id);
+            return send(res,201,{id});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/products\/(\d+)$/))) {
             if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const input=await body(req),productId=Number(m[1]),name=String(input.name??'').trim(),price=Number(input.priceCents),categoryId=Number(input.categoryId)||null;
             const product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);if(!product)return fail(res,404,'Produto não encontrado');
             if(!name||!Number.isInteger(price)||price<0||price>100000000||!['menu','festival'].includes(input.kind))return fail(res,400,'Confira nome, tipo e preço');
             const options=Array.isArray(input.options)?input.options:[];if(options.some(option=>!String(option.name??'').trim()||!Array.isArray(option.choices)))return fail(res,400,'Opções inválidas');if(categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND restaurant_id=?').get(categoryId,restaurant.id))return fail(res,400,'Categoria inválida');
-            db.prepare('UPDATE products SET category_id=?,name=?,description=?,kind=?,price_cents=?,options_json=?,festival_eligible=?,sells_extra=?,available=? WHERE id=? AND restaurant_id=?').run(categoryId,name,String(input.description??'').slice(0,240),input.kind,price,JSON.stringify(options),input.festivalEligible?1:0,input.sellsExtra===false?0:1,input.available===false?0:1,productId,restaurant.id);return send(res,200,{ok:true});
+            if(input.requiresPrep!==undefined&&typeof input.requiresPrep!=='boolean')return fail(res,400,'Configuração de preparo inválida');
+            db.prepare('UPDATE products SET category_id=?,name=?,description=?,kind=?,price_cents=?,options_json=?,festival_eligible=?,sells_extra=?,available=? WHERE id=? AND restaurant_id=?').run(categoryId,name,String(input.description??'').slice(0,240),input.kind,price,JSON.stringify(options),input.festivalEligible?1:0,input.sellsExtra===false?0:1,input.available===false?0:1,productId,restaurant.id);
+            if(input.requiresPrep!==undefined){const tabs=updateProductPreparation(db,{restaurantId:restaurant.id,productId,requiresPrep:input.requiresPrep,actorId:user.id})||[];for(const tabId of tabs)publishOrderChange(restaurant.id,tabId);}
+            return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&(m=sub.match(/^\/products\/(\d+)\/image$/))) {
             if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');

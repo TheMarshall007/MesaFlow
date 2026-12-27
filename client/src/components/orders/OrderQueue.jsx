@@ -11,7 +11,9 @@ export default function OrderQueue({orders,eligibleProductIds=[],preferences,onP
   const tabRefs=useRef({});
   useEffect(()=>{const timer=setInterval(()=>setTick(tick=>tick+1),1000);return ()=>clearInterval(timer);},[]);
   const grouping=useMemo(()=>({enabled:allowGrouping&&preferences.grouped,eligibleProductIds}),[allowGrouping,preferences.grouped,eligibleProductIds]);
-  const active=useMemo(()=>orders.filter(order=>!['served','cancelled'].includes(order.status)),[orders]);
+  const active=useMemo(()=>orders.filter(order=>!['served','cancelled'].includes(order.status))
+    .map(order=>({...order,items:order.items.filter(item=>item.requiresPrep!==0&&item.requiresPrep!==false)}))
+    .filter(order=>order.items.length>0),[orders]);
   const batches=useMemo(()=>kitchenGroupingSummary(active,eligibleProductIds),[active,eligibleProductIds]);
   const lanes=useMemo(()=>stages.map(([status,label])=>{
     const stageOrders=active.filter(order=>order.status===status);

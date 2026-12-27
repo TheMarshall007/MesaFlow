@@ -34,3 +34,15 @@ test('lista alterna etapas por abas e quadro preserva as três colunas',()=>{
     for(let i=0;i<3;i++)assert.ok(screen.getByText('Prato '+i));
   }finally{view.unmount();cleanup();}
 });
+
+test('fila omite cobranças sem preparo e preserva os itens mistos',()=>{
+  const mixed={...orders[0],items:[{id:11,name:'Festival',quantity:1,requiresPrep:0},{id:12,name:'Temaki',quantity:2,requiresPrep:1}]};
+  const financial={...orders[1],status:'new',items:[{id:13,name:'Festival infantil',quantity:1,requiresPrep:0}]};
+  const view=render(React.createElement(OrderQueue,{orders:[mixed,financial],preferences:{view:'list',grouped:false,prioritizeOldest:false},onPreferencesChange:()=>{},permissions:{},onStatus:()=>{}}));
+  try{
+    assert.ok(screen.getByText('Temaki'));
+    assert.equal(screen.queryByText('Festival'),null);
+    assert.equal(screen.queryByText('Festival infantil'),null);
+    assert.match(screen.getByRole('tab',{name:/Novo/}).textContent,/1/);
+  }finally{view.unmount();cleanup();}
+});

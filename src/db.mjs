@@ -1,3 +1,4 @@
+import {reconcileOrderPreparation} from './features/products/preparation.mjs';
 import {readOrderTiming} from './features/orders/order-timing-settings.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -228,7 +229,17 @@ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tabs_customer_access_code ON tabs
 if (!db.prepare('PRAGMA table_info(products)').all().some(column => column.name === 'image_path')) {
   db.exec("ALTER TABLE products ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
 }
+const preparationColumns=db.prepare('PRAGMA table_info(orders)').all();
+if(!preparationColumns.some(column=>column.name==='auto_no_prep'))db.exec('ALTER TABLE orders ADD COLUMN auto_no_prep INTEGER NOT NULL DEFAULT 0');
+if(!db.prepare('PRAGMA table_info(products)').all().some(column=>column.name==='requires_prep')){
+  db.exec("ALTER TABLE products ADD COLUMN requires_prep INTEGER NOT NULL DEFAULT 1 CHECK(requires_prep IN (0,1)); UPDATE products SET requires_prep=0 WHERE kind='festival'");
+}
 const orderItemColumns=db.prepare('PRAGMA table_info(order_items)').all();
+if(!orderItemColumns.some(column=>column.name==='requires_prep')){
+  db.exec('ALTER TABLE order_items ADD COLUMN requires_prep INTEGER NOT NULL DEFAULT 1 CHECK(requires_prep IN (0,1)); UPDATE order_items SET requires_prep=COALESCE((SELECT requires_prep FROM products WHERE id=order_items.product_id),1)');
+  const pending=db.prepare("SELECT o.id FROM orders o JOIN tabs t ON t.id=o.tab_id WHERE o.status IN ('new','preparing','ready')").all();
+  for(const order of pending)reconcileOrderPreparation(db,order.id);
+}
 if(!orderItemColumns.some(column=>column.name==='original_unit_price_cents'))db.exec('ALTER TABLE order_items ADD COLUMN original_unit_price_cents INTEGER');
 if(!orderItemColumns.some(column=>column.name==='promo_discount_quantity'))db.exec('ALTER TABLE order_items ADD COLUMN promo_discount_quantity INTEGER NOT NULL DEFAULT 0');
 if(!orderItemColumns.some(column=>column.name==='promo_discount_price_cents'))db.exec('ALTER TABLE order_items ADD COLUMN promo_discount_price_cents INTEGER');
@@ -257,10 +268,10 @@ if (!hasRestaurant) {
   const tuna = Number(addProduct.run(restaurantId, rolls, 'Hot roll', 'Empanado e finalizado com tarê', 2590, JSON.stringify([{name:'Quantidade',choices:['6 peças','10 peças']}]), 0).lastInsertRowid);
   const temakiId = Number(addProduct.run(restaurantId, temaki, 'Temaki salmão', 'Salmão, cebolinha e arroz', 3290, JSON.stringify([{name:'Arroz',choices:['Com arroz','Sem arroz']}]), 1).lastInsertRowid);
   addProduct.run(restaurantId, bebidas, 'Chá verde gelado', 'Feito na casa', 990, '[]', 0);
-  db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents)
-    VALUES (?,?,?,?,?,?)`).run(restaurantId,festival,'Festival adulto','Preço por participante','festival',8990);
-  db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents)
-    VALUES (?,?,?,?,?,?)`).run(restaurantId,festival,'Festival infantil','Preço por participante','festival',4990);
+  db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents,requires_prep)
+    VALUES (?,?,?,?,?,?,0)`).run(restaurantId,festival,'Festival adulto','Preço por participante','festival',8990);
+  db.prepare(`INSERT INTO products(restaurant_id,category_id,name,description,kind,price_cents,requires_prep)
+    VALUES (?,?,?,?,?,?,0)`).run(restaurantId,festival,'Festival infantil','Preço por participante','festival',4990);
   const promoId = Number(db.prepare(`INSERT INTO promotions(restaurant_id,name,kind,days_json,start_time,end_time,starts_on,benefit_per_guest)
     VALUES (?,?,?,?,?,?,?,?)`).run(restaurantId, 'Festival: 2 temakis de salmão por pessoa', 'festival_benefit', '[]', '00:00','23:59',new Date().toISOString().slice(0,10),2).lastInsertRowid);
   db.prepare('INSERT INTO promotion_products(promotion_id,product_id) VALUES (?,?)').run(promoId, temakiId);
@@ -309,7 +320,7 @@ export function seedDemoScenario(rid=koi?.id) {
     const products=db.prepare('SELECT id,name,price_cents FROM products WHERE restaurant_id=? ORDER BY id').all(rid),pick=name=>products.find(p=>p.name.startsWith(name));
     const scenarios=code==='KOI-D01'?[['Uramaki',2,'new'],['Ch',2,'new']]:code==='KOI-D02'?[['Festival adulto',2,'preparing'],['Temaki',2,'preparing']]:[['Hot roll',1,'ready'],['Temaki',1,'ready']];
     const order=Number(db.prepare('INSERT INTO orders(restaurant_id,tab_id,source,status) VALUES (?,?,?,?)').run(rid,tab.id,'server',scenarios[0][2]).lastInsertRowid);
-    for(const [name,quantity] of scenarios) {const product=pick(name);if(product)db.prepare("INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,unit_price_cents) VALUES (?,?,?,?,?,?)").run(rid,order,product.id,product.name,quantity,product.price_cents);}
+    for(const [name,quantity] of scenarios) {const product=pick(name);if(product)db.prepare("INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,unit_price_cents,requires_prep) VALUES (?,?,?,?,?,?,(SELECT requires_prep FROM products WHERE id=?))").run(rid,order,product.id,product.name,quantity,product.price_cents,product.id);}
     db.prepare("INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,'created',?)").run(rid,order,server,JSON.stringify({source:'demo',code}));
   }
   const groupingDemo=[
@@ -398,10 +409,10 @@ export function safeRestaurantState(restaurantId) {
     .map(p=>({...p,days:JSON.parse(p.days_json),productIds:p.product_ids?p.product_ids.split(',').map(Number):[],
       prices:Object.fromEntries(db.prepare('SELECT product_id,discount_price_cents FROM promotion_products WHERE promotion_id=?').all(p.id).map(row=>[row.product_id,row.discount_price_cents]))}));
   const orders = db.prepare(`SELECT o.*, t.code AS tab_code, d.number AS table_number,
-    json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,
+    json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,'requiresPrep',i.requires_prep,
       'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity,'promoDiscountQuantity',i.promo_discount_quantity,'promoDiscountPriceCents',i.promo_discount_price_cents,'promotionName',i.promotion_name)) AS items
     FROM orders o JOIN tabs t ON t.id=o.tab_id JOIN dining_tables d ON d.id=t.table_id
-    JOIN order_items i ON i.order_id=o.id WHERE o.restaurant_id=? GROUP BY o.id ORDER BY o.created_at DESC`).all(restaurantId)
+    JOIN order_items i ON i.order_id=o.id JOIN products p ON p.id=i.product_id WHERE o.restaurant_id=? GROUP BY o.id ORDER BY o.created_at DESC`).all(restaurantId)
     .map(o=>({...o,items:JSON.parse(o.items)}));
   const calls = db.prepare(`SELECT c.*,t.code AS tab_code,d.number AS table_number,
     a.display_name AS assigned_name,u.display_name AS claimed_name FROM service_calls c JOIN tabs t ON t.id=c.tab_id

@@ -21,6 +21,7 @@ export default function CustomerOrderingPage({route}){
   const [reviewOpen,setReviewOpen]=useState(false),[tabOpen,setTabOpen]=useState(false),[estimateRetry,setEstimateRetry]=useState(0);
   const estimateVersion=useRef(0),hasLoaded=useRef(false);
   const items=useMemo(()=>[...cart.values()],[cart]),cartCount=items.reduce((n,i)=>n+i.quantity,0);
+  const hasPreparation=items.some(item=>(customer?.products.find(p=>p.id===item.product.id)||item.product).requires_prep!==0);
   const loadCustomer=useCallback(async()=>{
     try{const data=await requestJson(tabPath(route.slug,route.token));setCustomer(data);setError('');hasLoaded.current=true;}
     catch(e){if(!hasLoaded.current)setError(e.message);}
@@ -67,7 +68,7 @@ export default function CustomerOrderingPage({route}){
     setSending(true);setOrderError('');
     try{
       const result=await requestJson(tabPath(route.slug,route.token,'/orders'),{method:'POST',body:JSON.stringify({items:items.map(i=>({productId:i.product.id,quantity:i.quantity,options:i.options,note:i.note||''}))})});
-      setCustomer(result);setCart(new Map());setEstimate(null);setReviewOpen(false);setNotice('Pedido enviado à cozinha.');
+      setCustomer(result);setCart(new Map());setEstimate(null);setReviewOpen(false);setNotice(hasPreparation?'Pedido enviado à cozinha.':'Itens registrados na comanda.');
     }catch(e){setOrderError(e.message);}finally{setSending(false);}
   }
   if(error)return <main className="page narrow"><p role="alert">{error}</p><button onClick={loadCustomer}>Tentar novamente</button></main>;
@@ -93,13 +94,13 @@ export default function CustomerOrderingPage({route}){
     </main>
     {notice&&<div className="customer-notice" role="status">{notice}</div>}
     {canCall&&<CustomerServiceWidget call={customer.call} onCall={callStaff} busy={calling} cartVisible={canOrder&&items.length>0}/>}
-    {canOrder&&items.length>0&&<div className="customer-cart-bar"><div><strong>{cartCount} item(ns) no carrinho</strong><span className="cart-review-hint">Revise antes de enviar à cozinha</span>
+    {canOrder&&items.length>0&&<div className="customer-cart-bar"><div><strong>{cartCount} item(ns) no carrinho</strong><span className="cart-review-hint">Revise antes de confirmar</span>
       {showTotal&&<small>{estimate?.error?'Não foi possível calcular':estimate?`Total estimado ${money(estimate.totalCents)}`:'Calculando…'}</small>}</div>
       <button className="button primary" onClick={()=>setReviewOpen(true)}>Ver pedido</button></div>}
     {tabOpen&&<CustomerTabSummary customer={customer} tab={tab} onClose={()=>setTabOpen(false)}/>}
     {reviewOpen&&<ModalOverlay onDismiss={()=>{if(!sending)setReviewOpen(false);}}><ModalCard as="form" className="dialog-card customer-dialog customer-order-dialog" aria-labelledby="review-title" onSubmit={sendOrder}>
       <DialogHeader id="review-title" title="Seu pedido" eyebrow={`Comanda ${tab.code} · Revisão`} onClose={()=>setReviewOpen(false)} disabled={sending}/>
-      <p className="subtle">Confira suas escolhas antes de enviar à cozinha.</p>
+      <p className="subtle">Confira suas escolhas antes de confirmar.</p>
       <div className="cart-items">{items.map((item,index)=>{const line=estimate?.items?.[index];return <OrderLine className="cart-item review-line" key={item.key}>
         {item.product.imageUrl&&<img className="review-product-image" src={item.product.imageUrl} alt=""/>}<div className="review-line-details">
         <div className="review-line-heading"><strong className="review-product-name">{item.product.name}</strong>
@@ -115,7 +116,7 @@ export default function CustomerOrderingPage({route}){
       <div data-modal-footer="true">{showTotal&&<DialogTotal label="Total estimado" value={estimate&&!estimate.error?money(estimate.totalCents):estimate?.error?'Indisponível':'Calculando…'}/>}
       {estimate?.error&&<><p role="alert" className="error-message">{estimate.error}</p><button type="button" className="button ghost" onClick={()=>setEstimateRetry(v=>v+1)}>Tentar novamente</button></>}
       {orderError&&<p role="alert" className="error-message">{orderError}</p>}
-      <button type="submit" className="button primary full" disabled={sending||!items.length||!estimate||Boolean(estimate?.error)}>{sending?'Enviando…':'Enviar pedido à cozinha'}</button></div>
+      <button type="submit" className="button primary full" disabled={sending||!items.length||!estimate||Boolean(estimate?.error)}>{sending?'Enviando…':hasPreparation?'Enviar pedido à cozinha':'Registrar na comanda'}</button></div>
     </ModalCard></ModalOverlay>}
   </div>;
 }

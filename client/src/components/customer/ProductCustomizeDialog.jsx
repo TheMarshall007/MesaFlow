@@ -23,6 +23,6 @@ export default function ProductCustomizeDialog({product,promotion,showPrice,onCl
     </div>
     <div className="customize-quantity"><strong>Quantidade</strong><QuantityStepper quantity={quantity} onDecrease={()=>setQuantity(q=>Math.max(1,q-1))} onIncrease={()=>setQuantity(q=>Math.min(30,q+1))}/></div>
     <div className="customize-actions" data-modal-footer="true"><button className="button primary full" type="submit">Adicionar ao carrinho</button>
-      <small>Revise o carrinho antes de enviar o pedido à cozinha.</small></div>
+      <small>Revise o carrinho antes de confirmar o pedido.</small></div>
   </ModalCard></ModalOverlay>;
 }

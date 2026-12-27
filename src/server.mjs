@@ -1,3 +1,4 @@
+import {reconcileOrderPreparation,updateProductPreparation} from './features/products/preparation.mjs';
 import {validateOrderTiming,saveOrderTiming} from './features/orders/order-timing-settings.mjs';
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -152,7 +153,7 @@ function customerView(restaurant,tab) {
   const qr={...defaults,...override};
   const categories=db.prepare('SELECT * FROM categories WHERE restaurant_id=? ORDER BY sort_order,id').all(restaurant.id);
   const products=db.prepare('SELECT * FROM products WHERE restaurant_id=? AND available=1 ORDER BY category_id,id').all(restaurant.id).map(p=>({...p,options:JSON.parse(p.options_json),imageUrl:p.image_path.startsWith('uploads/')?`/api/public/${restaurant.slug}/products/${p.id}/image`:p.image_path}));
-  const orders=db.prepare(`SELECT o.*,json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,
+  const orders=db.prepare(`SELECT o.*,json_group_array(json_object('id',i.id,'productId',i.product_id,'name',i.product_name,'quantity',i.quantity,'requiresPrep',i.requires_prep,
     'options',json(i.options_json),'note',i.note,'unitPriceCents',i.unit_price_cents,'promoFreeQuantity',i.promo_free_quantity,'promoDiscountQuantity',i.promo_discount_quantity,'promoDiscountPriceCents',i.promo_discount_price_cents,'promotionName',i.promotion_name,'promotionId',i.promotion_id,'originalUnitPriceCents',COALESCE(i.original_unit_price_cents,p.price_cents),'priceReferenceSource',CASE WHEN i.original_unit_price_cents IS NULL THEN 'catalog' ELSE 'recorded' END)) AS items
     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id LEFT JOIN products p ON p.id=i.product_id WHERE o.tab_id=? AND o.status!='cancelled' GROUP BY o.id ORDER BY o.created_at`).all(tab.id)
     .map(o=>({...o,items:JSON.parse(o.items)}));
@@ -209,13 +210,14 @@ function addOrder({restaurantId,tabId,items,source,actorId=null}) {
   const {prepared,festivalCount}=prepareOrder({restaurantId,tabId,items});
   const insertOrder=db.prepare('INSERT INTO orders(restaurant_id,tab_id,source) VALUES (?,?,?)');
   const orderId=Number(insertOrder.run(restaurantId,tabId,source).lastInsertRowid);
-  const insertItem=db.prepare(`INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents,promo_free_quantity,promotion_id,promotion_name,promo_discount_quantity,promo_discount_price_cents,original_unit_price_cents)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-  for(const item of prepared) insertItem.run(restaurantId,orderId,item.product.id,item.product.name,item.quantity,JSON.stringify(item.selected),item.note,item.unitPrice,item.free,item.promotionId,item.promotionName,item.discountQuantity,item.festivalDiscountPrice,Number(item.product.price_cents));
+  const insertItem=db.prepare(`INSERT INTO order_items(restaurant_id,order_id,product_id,product_name,quantity,options_json,note,unit_price_cents,promo_free_quantity,promotion_id,promotion_name,promo_discount_quantity,promo_discount_price_cents,original_unit_price_cents,requires_prep)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  for(const item of prepared) insertItem.run(restaurantId,orderId,item.product.id,item.product.name,item.quantity,JSON.stringify(item.selected),item.note,item.unitPrice,item.free,item.promotionId,item.promotionName,item.discountQuantity,item.festivalDiscountPrice,Number(item.product.price_cents),item.product.requires_prep);
   if(festivalCount) db.prepare('UPDATE tabs SET festival_guests=festival_guests+? WHERE id=?').run(festivalCount,tabId);
   db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)')
     .run(restaurantId,orderId,actorId,'created',JSON.stringify({source,items:prepared.map(i=>({name:i.product.name,quantity:i.quantity,free:i.free,discountQuantity:i.discountQuantity,discountPriceCents:i.festivalDiscountPrice,promotionName:i.promotionName}))}));
   applyActivePromotionsToOpenTabs(restaurantId,actorId,null,tabId);
+  reconcileOrderPreparation(db,orderId,{actorId});
   return orderId;
 }
 function requireStaff(req,res,restaurant,roles=[]) {
@@ -266,7 +268,7 @@ function openCallStream(req,res,restaurant) {
   return true;
 }
 
-const menuStaffRoutes=createMenuStaffRoutes({db,body,send,fail,hasAdminAccess,can,uploadedProductImage,uploadRoot,resolve,dirname,mkdir,writeFile,applyActivePromotionsToOpenTabs,promotionDateError,promotionProductPrice});
+const menuStaffRoutes=createMenuStaffRoutes({db,body,send,fail,hasAdminAccess,can,uploadedProductImage,uploadRoot,resolve,dirname,mkdir,writeFile,applyActivePromotionsToOpenTabs,promotionDateError,promotionProductPrice,updateProductPreparation,publishOrderChange});
 const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,`http://${req.headers.host??'localhost'}`),path=url.pathname;
@@ -483,7 +485,8 @@ const server=createServer(async(req,res)=>{
             if(!['new','preparing','ready','served','cancelled'].includes(input.status)) return fail(res,400,'Estado inválido');
             if(input.status==='served'&&!can(user,'markOrdersServed'))return fail(res,403,'Sem permissão para confirmar entregas');
             if(input.status!=='cancelled'&&!can(user,'updateOrderStatus')&&!can(user,'advanceOrders')&&!(input.status==='served'&&can(user,'markOrdersServed')))return fail(res,403,'Sem permissão para atualizar pedidos');
-            const order=db.prepare("SELECT o.id,o.status,o.tab_id,t.status AS tab_status FROM orders o JOIN tabs t ON t.id=o.tab_id WHERE o.id=? AND o.restaurant_id=?").get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');if(order.tab_status==='closed'&&!can(user,'viewClosedTabs')&&!can(user,'finalizeTabs'))return fail(res,404,'Pedido não encontrado');
+            const order=db.prepare("SELECT o.id,o.status,o.auto_no_prep,o.tab_id,t.status AS tab_status FROM orders o JOIN tabs t ON t.id=o.tab_id WHERE o.id=? AND o.restaurant_id=?").get(orderId,restaurant.id);if(!order)return fail(res,404,'Pedido não encontrado');if(order.tab_status==='closed'&&!can(user,'viewClosedTabs')&&!can(user,'finalizeTabs'))return fail(res,404,'Pedido não encontrado');
+            if(order.auto_no_prep&&input.status!=='cancelled')return fail(res,409,'Pedido sem preparo não possui etapa de entrega');
             if(input.status==='served'&&order.status!=='ready'&&!can(user,'updateOrderStatus'))return fail(res,403,'O pedido precisa estar pronto para confirmar a entrega');
             if(input.status!=='cancelled'&&input.status!=='served'&&can(user,'advanceOrders')&&!can(user,'updateOrderStatus')&&{new:'preparing',preparing:'ready'}[order.status]!==input.status)return fail(res,403,'Transição de preparo não permitida');
             if(input.status==='cancelled') {
@@ -501,7 +504,7 @@ const server=createServer(async(req,res)=>{
                 }
               }
             }
-            db.prepare('UPDATE orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(input.status,orderId);
+            db.prepare('UPDATE orders SET status=?,auto_no_prep=0,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(input.status,orderId);
             if(input.status==='cancelled') {
               const tabId=db.prepare('SELECT tab_id FROM orders WHERE id=?').get(orderId).tab_id;
               const guests=db.prepare(`SELECT COALESCE(SUM(i.quantity),0) AS n FROM order_items i JOIN products p ON p.id=i.product_id

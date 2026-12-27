@@ -18,7 +18,7 @@ export default function CustomerTabSummary({customer,tab,onClose}){
         {order.items.map((item,index)=>{
           const benefit=itemBenefit(item);
           return <div className="customer-tab-item" key={item.id||index}>
-            <div><strong>{item.quantity} × {item.name}</strong> <span className={'customer-badge status-'+order.status}>{orderLabels[order.status]||order.status}</span>
+            <div><strong>{item.quantity} × {item.name}</strong> <span className={'customer-badge status-'+order.status}>{order.status!=='cancelled'&&(item.requiresPrep===0||item.requiresPrep===false)?'Registrado':orderLabels[order.status]||order.status}</span>
               {item.promotionName&&<small className="customer-promotion-note">Promoção · {item.promotionName}
                 {!!item.promoFreeQuantity&&<> · {item.promoFreeQuantity} de {item.quantity} como cortesia</>}
                 {!!item.promoDiscountQuantity&&<> · {item.promoDiscountQuantity} de {item.quantity} com preço especial</>}
