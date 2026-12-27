@@ -84,7 +84,9 @@ test('nova regra por mesa permite ajustar opções no modal antes de salvar',asy
   fireEvent.click(screen.getByRole('button',{name:'Regras por mesa'}));
   fireEvent.click(screen.getByRole('button',{name:'Adicionar regra'}));
   const dialog=screen.getByRole('dialog',{name:'Adicionar regra'});
-  assert.equal(within(dialog).getByRole('button',{name:'Adicionar regra'}).disabled,true);
+  fireEvent.click(within(dialog).getByRole('button',{name:'Adicionar regra'}));
+  assert.equal(within(dialog).getByRole('alert').textContent,'Selecione uma mesa para adicionar a regra.');
+  assert.equal(requests.length,0);
   fireEvent.change(within(dialog).getByLabelText('Mesa'),{target:{value:'1'}});
   fireEvent.click(within(dialog).getByLabelText('Aceitar pedidos'));
   fireEvent.click(within(dialog).getByRole('button',{name:'Adicionar regra'}));
@@ -92,4 +94,16 @@ test('nova regra por mesa permite ajustar opções no modal antes de salvar',asy
   assert.equal(requests[0].body.tableId,1);
   assert.equal(requests[0].body.allow_orders,false);
   await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Adicionar regra'})),false));
+});
+
+test('cargo mostra validação própria abaixo do nome sem enviar',()=>{
+  const data={...initial,currentUser:{permissions:{manageTeam:true}},roles:[],permissionCatalog:{}};
+  render(React.createElement(SettingsPage,{slug:'casa',data,onRefresh:async()=>{},rolesOnly:true,initialSection:'roles'}));
+  fireEvent.click(screen.getByRole('button',{name:'Criar cargo'}));
+  const dialog=screen.getByRole('dialog',{name:'Criar cargo'});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Criar cargo'}));
+  assert.equal(within(dialog).getByRole('alert').textContent,'Você precisa preencher o nome do cargo.');
+  assert.equal(document.activeElement.getAttribute('aria-invalid'),'true');
+  fireEvent.change(dialog.querySelector('input[aria-invalid]'),{target:{value:'Recepção'}});
+  assert.equal(Boolean(within(dialog).queryByRole('alert')),false);
 });

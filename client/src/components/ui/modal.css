@@ -100,3 +100,6 @@
 .table-qr-rule-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:12px}
 .table-qr-rule-options legend{padding:0 6px;color:var(--gold2)}
 @media(max-width:520px){.table-qr-rule-options{grid-template-columns:minmax(0,1fr)}}
+
+.shared-modal-overlay .field-error{color:#f3a098;font-size:12px;font-weight:500;line-height:1.4}
+.shared-modal-overlay [aria-invalid="true"]{border-color:#e18178}
