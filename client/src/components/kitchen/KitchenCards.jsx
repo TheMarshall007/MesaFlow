@@ -41,12 +41,13 @@ export function BatchCard({batch,permissions,onStatus,prioritizeOldest,ordersWit
       <OrderTimingBadge order={oldest} settings={timing}/></header>
     {batch.options.length>0&&<p className="order-work-options">{batch.options.map(option=>option.group+': '+option.value).join(' · ')}</p>}
     {timing?.showElapsed!==false&&<p className="order-work-hint">Tempo do pedido mais antigo no lote.</p>}
-    <details className="order-work-details"><summary>Ver mesas, parcelas e observações</summary>
-      <ul className="order-work-items">{portions.map(({order,item})=><li key={order.id+'-'+item.id}>
-        <span className="order-work-quantity">{item.quantity}×</span><div><strong>Mesa {order.table_number} · Pedido #{order.id}</strong>
+    <details className="order-work-details"><summary>Ver mesas</summary>
+      <ul className="order-work-items order-batch-entries">{portions.map(({order,item})=><li key={order.id+'-'+item.id}>
+        <span className="order-work-quantity">{item.quantity}×</span><div className="order-batch-entry">
+          <div className="order-batch-entry-heading"><strong>Mesa {order.table_number} · Pedido #{order.id}</strong>
+            <OrderTimingBadge order={order} settings={timing} compact/></div>
           <div className="order-work-options">Comanda {order.tab_code}</div><ItemOptions item={item}/>
           {item.promoFreeQuantity>0&&<small className="order-work-options">{item.promoFreeQuantity} cortesia(s)</small>}
-          <OrderTimingBadge order={order} settings={timing}/>
           {!ordersWithIndividualItems.has(order.id)&&<><p className="order-work-hint">A ação muda o pedido inteiro.</p><OrderActions order={order} permissions={permissions} onStatus={onStatus}/></>}
         </div>
       </li>)}</ul>

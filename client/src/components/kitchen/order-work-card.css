@@ -32,3 +32,11 @@
 .order-timing-fields .field{flex:1 1 140px}
 
 .order-work-actions{justify-content:flex-end;margin-top:12px}
+
+.order-work-details{border:1px solid #66563d;border-radius:12px;padding:10px 12px;background:#191917}
+.order-work-details summary{font-weight:600;line-height:1.5}
+.order-batch-entries{margin-top:8px;border-top:1px solid #554a37}
+.order-batch-entry{flex:1;min-width:0}
+.order-batch-entry-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.order-batch-entry-heading strong{font-size:16px}
+.order-work-details .order-timing-compact{margin:0;padding:3px 7px;font-size:11px;line-height:1.3}

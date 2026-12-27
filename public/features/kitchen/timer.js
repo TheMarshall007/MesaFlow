@@ -19,3 +19,9 @@ export function formatKitchenElapsed(elapsedMs){
   if(totalMinutes<60)return `${pad(totalMinutes)}:${pad(seconds)}`;
   return `${Math.floor(totalMinutes/60)}:${pad(totalMinutes%60)}:${pad(seconds)}`;
 }
+
+export function formatKitchenHoursMinutes(elapsedMs){
+  if(!Number.isFinite(elapsedMs)||elapsedMs<0)return '—';
+  const minutes=Math.floor(elapsedMs/60000);
+  return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+}
