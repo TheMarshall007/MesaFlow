@@ -88,3 +88,6 @@
 .customer-tab-order:first-child{border-top:0;padding-top:0}
 .customer-tab-order:last-child .customer-tab-item:last-child{border-bottom:0}
 .customer-tab-dialog>.dialog-total{flex-shrink:0}
+
+.customer-promotion-note{color:#e5c68e!important}
+.customer-benefit-summary{display:flex;justify-content:space-between;gap:10px;flex-shrink:0;color:#bce0c5;font-size:13px}

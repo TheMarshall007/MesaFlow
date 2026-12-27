@@ -101,34 +101,41 @@ function promotionProductPrice(input,kind,productId,product) {
   if(!Number.isInteger(price)||price<0||price>=Number(product.price_cents))throw Object.assign(new Error(`Preço promocional inválido para ${product.name}`),{status:400});
   return price;
 }
-function applyActivePromotionsToOpenTabs(restaurantId,actorId=null,forcePromotionId=null) {
+function applyActivePromotionsToOpenTabs(restaurantId,actorId=null,forcePromotionId=null,onlyTabId=null) {
   const promotions=activePromotions(restaurantId);if(!promotions.length)return 0;
-  const tabs=db.prepare("SELECT id,festival_guests FROM tabs WHERE restaurant_id=? AND status='open'").all(restaurantId);
+  const tabs=db.prepare("SELECT id,festival_guests FROM tabs WHERE restaurant_id=? AND status='open' AND (? IS NULL OR id=?)").all(restaurantId,onlyTabId,onlyTabId);
   const changedByOrder=new Map();let changedCount=0;
   for(const promo of promotions) {
     const productIds=promo.productIds;if(!productIds.length)continue;
     const marks=productIds.map(()=>'?').join(',');
     for(const tab of tabs) {
-      let remaining=promo.kind==='festival_benefit'?Number(tab.festival_guests)*Number(promo.benefit_per_guest):Infinity;
-      if(promo.kind==='festival_benefit'&&remaining<=0)continue;
-      const items=db.prepare(`SELECT i.*,o.id AS parent_order_id,o.created_at FROM order_items i JOIN orders o ON o.id=i.order_id
+      let remaining=Number(tab.festival_guests)*Number(promo.benefit_per_guest);
+      const items=db.prepare(`SELECT i.*,o.id AS parent_order_id FROM order_items i JOIN orders o ON o.id=i.order_id
         WHERE i.restaurant_id=? AND o.tab_id=? AND o.status!='cancelled' AND i.product_id IN (${marks}) ORDER BY o.created_at,o.id,i.id`).all(restaurantId,tab.id,...productIds);
       for(const item of items) {
         if(item.promotion_id&&item.promotion_id!==promo.id)continue;
-        if(item.promotion_id===promo.id&&forcePromotionId!==promo.id&&
-          (promo.kind==='discount'||Number(item.promo_free_quantity)+Number(item.promo_discount_quantity||0)>0)) {
-          if(promo.kind==='festival_benefit')remaining=Math.max(0,remaining-Number(item.promo_free_quantity)-Number(item.promo_discount_quantity||0));
-          continue;
+        let unitPrice=Number(item.unit_price_cents),freeQuantity=Number(item.promo_free_quantity),discountQuantity=Number(item.promo_discount_quantity||0),discountPrice=item.promo_discount_price_cents;
+        let promotionId=promo.id,promotionName=promo.name;
+        if(promo.kind==='festival_benefit') {
+          const entitlement=Math.min(Number(item.quantity),Math.max(0,remaining));remaining-=entitlement;
+          const price=promo.prices[item.product_id];
+          freeQuantity=price==null?entitlement:0;
+          discountQuantity=price==null?0:entitlement;
+          discountPrice=discountQuantity?Number(price):null;
+          if(!entitlement){promotionId=null;promotionName='';}
+        } else {
+          if(item.promotion_id===promo.id&&forcePromotionId!==promo.id)continue;
+          if(promo.prices[item.product_id]==null)continue;
+          unitPrice=Number(promo.prices[item.product_id]);
+          freeQuantity=0;discountQuantity=0;discountPrice=null;
         }
-        let unitPrice=Number(item.unit_price_cents),freeQuantity=Number(item.promo_free_quantity),discountQuantity=0,discountPrice=null;
-        if(promo.kind==='festival_benefit') {const entitlement=Math.min(Number(item.quantity),remaining);remaining-=entitlement;if(promo.prices[item.product_id]!=null){discountQuantity=entitlement;discountPrice=Number(promo.prices[item.product_id]);}else freeQuantity=entitlement;if(!entitlement&&item.promotion_id!==promo.id)continue;}
-        else if(promo.prices[item.product_id]!=null)unitPrice=Number(promo.prices[item.product_id]);
-        else continue;
-        if(item.promotion_id===promo.id&&unitPrice===Number(item.unit_price_cents)&&freeQuantity===Number(item.promo_free_quantity)&&discountQuantity===Number(item.promo_discount_quantity||0)&&discountPrice===item.promo_discount_price_cents&&item.promotion_name===promo.name)continue;
+        if(item.promotion_id===promotionId&&unitPrice===Number(item.unit_price_cents)&&freeQuantity===Number(item.promo_free_quantity)&&discountQuantity===Number(item.promo_discount_quantity||0)&&discountPrice===item.promo_discount_price_cents&&promotionName===item.promotion_name)continue;
         db.prepare('UPDATE order_items SET unit_price_cents=?,promo_free_quantity=?,promo_discount_quantity=?,promo_discount_price_cents=?,promotion_id=?,promotion_name=? WHERE id=?')
-          .run(unitPrice,freeQuantity,discountQuantity,discountPrice,promo.id,promo.name,item.id);
-        changedCount++;const entries=changedByOrder.get(item.parent_order_id)??[];
-        entries.push({itemId:item.id,product:item.product_name,freeQuantity,discountQuantity,discountPriceCents:discountPrice,unitPriceCents:unitPrice,promotionId:promo.id,promotionName:promo.name});changedByOrder.set(item.parent_order_id,entries);
+          .run(unitPrice,freeQuantity,discountQuantity,discountPrice,promotionId,promotionName,item.id);
+        changedCount++;
+        const entries=changedByOrder.get(item.parent_order_id)??[];
+        entries.push({itemId:item.id,product:item.product_name,freeQuantity,discountQuantity,discountPriceCents:discountPrice,unitPriceCents:unitPrice,promotionId,promotionName});
+        changedByOrder.set(item.parent_order_id,entries);
       }
     }
   }
@@ -207,6 +214,7 @@ function addOrder({restaurantId,tabId,items,source,actorId=null}) {
   if(festivalCount) db.prepare('UPDATE tabs SET festival_guests=festival_guests+? WHERE id=?').run(festivalCount,tabId);
   db.prepare('INSERT INTO order_history(restaurant_id,order_id,actor_id,action,details_json) VALUES (?,?,?,?,?)')
     .run(restaurantId,orderId,actorId,'created',JSON.stringify({source,items:prepared.map(i=>({name:i.product.name,quantity:i.quantity,free:i.free,discountQuantity:i.discountQuantity,discountPriceCents:i.festivalDiscountPrice,promotionName:i.promotionName}))}));
+  applyActivePromotionsToOpenTabs(restaurantId,actorId,null,tabId);
   return orderId;
 }
 function requireStaff(req,res,restaurant,roles=[]) {
@@ -351,6 +359,8 @@ const server=createServer(async(req,res)=>{
             JOIN orders o ON o.id=i.order_id WHERE o.tab_id=? AND o.status!='cancelled' AND p.kind='festival'`).get(tab.id).n;
           if(guests<already) return fail(res,409,'A quantidade não pode ficar abaixo dos festivais já pedidos');
           db.prepare('UPDATE tabs SET festival_guests=? WHERE id=?').run(guests,tab.id);
+          applyActivePromotionsToOpenTabs(restaurant.id,null,null,tab.id);
+          publishOrderChange(restaurant.id,tab.id);
           return send(res,200,customerView(restaurant,lookupTab(m[1],m[2]).tab));
         }
       }
