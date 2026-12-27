@@ -43,3 +43,20 @@
 .shared-modal-overlay .dialog-close:focus-visible,.customer-service-panel .dialog-close:focus-visible{outline:2px solid #e5c68e;outline-offset:2px}
 
 .dialog-total{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #645337;padding-top:14px;color:#e5c68e;font-weight:700}
+
+.dialog-scroll-region{
+  --dialog-scroll-offset:16px;
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  margin-inline-end:calc(-1 * var(--dialog-scroll-offset));
+  padding-inline-end:calc(var(--dialog-scroll-offset) + 2px);
+  scrollbar-gutter:stable;
+  scrollbar-width:thin;
+  scrollbar-color:#b29458 transparent;
+}
+.dialog-scroll-region::-webkit-scrollbar{width:6px}
+.dialog-scroll-region::-webkit-scrollbar-track{background:transparent}
+.dialog-scroll-region::-webkit-scrollbar-thumb{background:#a88a50;border-radius:8px}
+.dialog-scroll-region:focus-visible{outline:1px solid #b29458;outline-offset:2px}
+@media(max-width:620px){.dialog-scroll-region{--dialog-scroll-offset:8px}}
