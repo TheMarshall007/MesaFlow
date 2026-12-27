@@ -1,0 +1,10 @@
+.themed-scroll-list{
+  overflow-y:auto;overscroll-behavior-y:contain;
+  padding:4px 12px 4px 0;scrollbar-gutter:stable;
+  scrollbar-width:thin;scrollbar-color:#b29458 transparent;
+}
+.themed-scroll-list::-webkit-scrollbar{width:6px}
+.themed-scroll-list::-webkit-scrollbar-track{background:transparent}
+.themed-scroll-list::-webkit-scrollbar-thumb{background:#a88a50;border-radius:8px}
+.themed-scroll-list:focus-visible{outline:1px solid #b29458;outline-offset:2px}
+@media(max-width:620px){.themed-scroll-list{padding-inline-end:8px}}

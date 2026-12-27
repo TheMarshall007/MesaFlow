@@ -14,6 +14,7 @@ const {default:TeamManagementPage}=await vite.ssrLoadModule('/src/pages/team/Tea
 const {default:StaffEditorDialog}=await vite.ssrLoadModule('/src/components/team/StaffEditorDialog.jsx');
 const {default:InviteActivationPage}=await vite.ssrLoadModule('/src/pages/team/InviteActivationPage.jsx');
 const {default:StaffRolesSettings}=await vite.ssrLoadModule('/src/pages/settings/StaffRolesSettings.jsx');
+const {default:ScrollList}=await vite.ssrLoadModule('/src/components/ui/ScrollList.jsx');
 const {ModalProvider}=await vite.ssrLoadModule('/src/components/ui/ModalProvider.jsx');
 const render=element=>baseRender(React.createElement(ModalProvider,null,element));
 await vite.close();
@@ -141,3 +142,22 @@ test('acessos numéricos revogados não exibem zero e possuem ação de convite'
   assert.equal(panel.querySelectorAll('article').length,2);
   view.unmount();cleanup();
 });
+
+test('lista rolável limita a altura aos dez primeiros elementos e reinicia a rolagem',()=>{
+  const original=window.HTMLElement.prototype.getBoundingClientRect;
+  window.HTMLElement.prototype.getBoundingClientRect=function(){
+    const index=Number(this.dataset?.index);
+    return Number.isFinite(index)?{top:index*30,bottom:index*30+25,height:25}:original.call(this);
+  };
+  try{
+    const items=Array.from({length:15},(_,i)=>React.createElement('article',{key:i,'data-index':i},'Item '+i));
+    const view=baseRender(React.createElement(ScrollList,{label:'Lista de teste',resetKey:1},items));
+    const region=screen.getByRole('region',{name:'Lista de teste'});
+    assert.equal(region.style.maxHeight,'303px');
+    region.scrollTop=80;
+    view.rerender(React.createElement(ScrollList,{label:'Lista de teste',resetKey:2},items));
+    assert.equal(region.scrollTop,0);
+    view.unmount();cleanup();
+  }finally{window.HTMLElement.prototype.getBoundingClientRect=original;}
+});
+
