@@ -80,8 +80,14 @@ test('ativação organiza confirmação e impede envio de senhas diferentes',asy
   assert.equal(password.type,'password');
   assert.equal(confirmation.type,'password');
   assert.ok(confirmation.compareDocumentPosition(submit)&window.Node.DOCUMENT_POSITION_FOLLOWING);
-  fireEvent.click(screen.getByLabelText('Mostrar senhas'));
+  fireEvent.click(screen.getByRole('button',{name:'Mostrar senha de criação'}));
   assert.equal(password.type,'text');
+  assert.equal(confirmation.type,'password');
+  fireEvent.click(screen.getByRole('button',{name:'Mostrar confirmação de senha'}));
+  assert.equal(confirmation.type,'text');
+  fireEvent.click(screen.getByRole('button',{name:'Ocultar senha de criação'}));
+  assert.equal(password.type,'password');
+  assert.equal(confirmation.type,'text');
   fireEvent.change(password,{target:{value:'senha-segura-1'}});
   fireEvent.change(confirmation,{target:{value:'senha-segura-2'}});
   fireEvent.click(submit);
