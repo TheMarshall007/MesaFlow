@@ -1,0 +1,10 @@
+.brand-identity-form{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(190px,1fr);gap:20px;align-items:start}
+.brand-identity-fields{display:grid;gap:14px;min-width:0}
+.brand-identity-form .field{font-size:13px;color:var(--text);font-weight:600}
+.brand-identity-form .field input{font-weight:400;min-width:0}
+.brand-color-control{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--gold2);font-size:12px}
+.brand-color-control input[type=color]{width:42px;height:32px;padding:2px;cursor:pointer;border:0;background:transparent}
+.brand-color-hint{margin:-6px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
+.brand-identity-form .brand-preview{min-width:0;overflow-wrap:anywhere;align-content:start}
+.brand-identity-actions{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:900px){.brand-identity-form{grid-template-columns:minmax(0,1fr)}}
