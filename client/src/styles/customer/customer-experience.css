@@ -81,3 +81,14 @@
   .customer-header-actions{gap:8px;font-size:11px}
   .customer-category + .customer-category{margin-top:22px}
 }
+
+.shared-modal-overlay>.dialog-card.customer-tab-dialog{overflow:hidden}
+.customer-tab-dialog>:not(.customer-tab-lines){flex-shrink:0}
+.customer-tab-lines{border-top:1px solid #645337;padding-top:10px;min-height:0;display:flex;flex-direction:column}
+.customer-tab-scroll{overflow-y:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b29458 transparent}
+.customer-tab-scroll::-webkit-scrollbar{width:6px}
+.customer-tab-scroll::-webkit-scrollbar-track{background:transparent}
+.customer-tab-scroll::-webkit-scrollbar-thumb{background:#a88a50;border-radius:8px}
+.customer-tab-order:first-child{border-top:0;padding-top:0}
+.customer-tab-order:last-child .customer-tab-item:last-child{border-bottom:0}
+.customer-tab-dialog>.dialog-total{flex-shrink:0}
