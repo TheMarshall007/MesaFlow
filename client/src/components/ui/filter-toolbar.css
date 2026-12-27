@@ -1,0 +1,6 @@
+.filter-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:14px;margin:22px 0 12px;padding:16px;border:1px solid #34332d;border-radius:16px;background:#191a18}
+.filter-toolbar .filter-field{display:grid;gap:6px;flex:1 1 150px;min-width:0;color:#c1b8a6;font-size:.86rem;font-weight:400}
+.filter-toolbar .filter-field input,.filter-toolbar .filter-field select{min-width:0;width:100%;box-sizing:border-box}
+.filter-view-toggle{display:flex;gap:4px;padding:4px;border:1px solid #39352d;border-radius:12px}
+.filter-view-toggle [aria-pressed="true"]{background:#403729;color:#f2d7a5}
+@media(max-width:620px){.filter-toolbar{padding:12px;gap:10px}.filter-toolbar .filter-field{flex-basis:130px}}

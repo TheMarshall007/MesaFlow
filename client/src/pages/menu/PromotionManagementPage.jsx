@@ -1,7 +1,8 @@
 import {useNotifications} from '../../components/ui/NotificationProvider.jsx';
 import PanelHeader from '../../components/ui/PanelHeader.jsx';
-import SearchField from '../../components/ui/SearchField.jsx';
-import FormField from '../../components/ui/FormField.jsx';
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import ViewModeToggle from '../../components/ui/ViewModeToggle.jsx';
+import FilterField from '../../components/ui/FilterField.jsx';
 import {useEffect,useState} from 'react';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import PromotionEditorDialog from '../../components/menu/PromotionEditorDialog.jsx';
@@ -30,12 +31,12 @@ export default function PromotionManagementPage({slug,data,onRefresh}){
     <PanelHeader><div><p className="eyebrow">OFERTAS DA CASA</p><h2>Promoções</h2><p className="subtle">Gerencie benefícios e preços especiais por produto e período.</p></div>
       <button type="button" className="button primary" onClick={()=>setEditing({})}>Criar promoção</button>
     </PanelHeader>
-    <div className="promotion-toolbar">
-      <SearchField label="Buscar promoção" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome da promoção"/>
-      <FormField>Tipo<select value={kind} onChange={event=>setKind(event.target.value)}><option value="">Todos</option>{Object.entries(promotionKindLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></FormField>
-      <FormField>Situação<select value={status} onChange={event=>setStatus(event.target.value)}><option value="">Todas</option>{Object.entries(promotionStatusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></FormField>
-      <div className="promotion-view" role="group" aria-label="Visualização"><button type="button" className="button small ghost" aria-pressed={view==='cards'} onClick={()=>setView('cards')}>Cards</button><button type="button" className="button small ghost" aria-pressed={view==='list'} onClick={()=>setView('list')}>Lista</button></div>
-    </div>
+    <FilterToolbar label="Filtros de promoções">
+      <FilterField label="Buscar promoção"><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome da promoção"/></FilterField>
+      <FilterField label="Tipo"><select value={kind} onChange={event=>setKind(event.target.value)}><option value="">Todos</option>{Object.entries(promotionKindLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></FilterField>
+      <FilterField label="Situação"><select value={status} onChange={event=>setStatus(event.target.value)}><option value="">Todas</option>{Object.entries(promotionStatusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></FilterField>
+      <ViewModeToggle value={view} onChange={setView}/>
+    </FilterToolbar>
     <p className="promotion-count">{filtered.length} de {promotions.length} promoções</p>
     {filtered.length?<div className={'promotion-cards is-'+view}>{filtered.map(p=><PromotionCard key={p.id} promotion={p} products={products} onEdit={()=>setEditing(p)} onToggle={()=>toggle(p)} busy={busy!==null}/>)}</div>:<EmptyState>{promotions.length?'Nenhuma promoção encontrada com estes filtros.':'Nenhuma promoção cadastrada.'}</EmptyState>}
     {editing&&<PromotionEditorDialog slug={slug} promotion={editing.id?editing:null} products={products} onClose={()=>setEditing(null)} onSaved={onRefresh}/>}

@@ -1,3 +1,6 @@
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import FilterField from '../../components/ui/FilterField.jsx';
+import ViewModeToggle from '../../components/ui/ViewModeToggle.jsx';
 import PanelHeader from '../../components/ui/PanelHeader.jsx';
 import {useMemo,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
@@ -20,15 +23,12 @@ export default function ProductCatalogPage({slug,data,onRefresh}){
     <PanelHeader><div><p className="eyebrow">CATÁLOGO</p><h2>Cardápio</h2><p className="subtle">Gerencie produtos, opções e disponibilidade.</p></div>
       <button type="button" className="button primary" onClick={()=>setEditing({})}>Adicionar produto</button>
     </PanelHeader>
-    <div className="catalog-products-toolbar">
-      <label>Buscar produto<input type="search" value={search} placeholder="Nome do produto" onChange={event=>setSearch(event.target.value)}/></label>
-      <label>Categoria<select value={category} onChange={event=>setCategory(event.target.value)}><option value="">Todas</option><option value="none">Sem categoria</option>{categories.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Disponibilidade<select value={availability} onChange={event=>setAvailability(event.target.value)}><option value="">Todas</option><option value="available">Disponível</option><option value="paused">Pausado</option></select></label>
-      <div className="catalog-products-view" role="group" aria-label="Visualização do catálogo">
-        <button type="button" className="button small ghost" aria-pressed={view==='cards'} onClick={()=>setView('cards')}>Cards</button>
-        <button type="button" className="button small ghost" aria-pressed={view==='list'} onClick={()=>setView('list')}>Lista</button>
-      </div>
-    </div>
+    <FilterToolbar label="Filtros do cardápio">
+      <FilterField label="Buscar produto"><input type="search" value={search} placeholder="Nome do produto" onChange={event=>setSearch(event.target.value)}/></FilterField>
+      <FilterField label="Categoria"><select value={category} onChange={event=>setCategory(event.target.value)}><option value="">Todas</option><option value="none">Sem categoria</option>{categories.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></FilterField>
+      <FilterField label="Disponibilidade"><select value={availability} onChange={event=>setAvailability(event.target.value)}><option value="">Todas</option><option value="available">Disponível</option><option value="paused">Pausado</option></select></FilterField>
+      <ViewModeToggle value={view} onChange={setView}/>
+    </FilterToolbar>
     <p className="catalog-products-count">{filtered.length} de {products.length} produtos</p>
     {filtered.length?<div className={'catalog-products-items is-'+view}>{filtered.map(product=>
       <article className="catalog-product" key={product.id}>
