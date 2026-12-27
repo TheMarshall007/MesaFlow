@@ -125,3 +125,19 @@ test('atalho de cargos e seção compartilhada preservam cargos protegidos',()=>
   assert.ok(screen.getByRole('button',{name:'Criar cargo'}));
   roles.unmount();cleanup();
 });
+
+test('acessos numéricos revogados não exibem zero e possuem ação de convite',()=>{
+  const devices=Array.from({length:12},(_,i)=>({id:i+1,user_id:2,label:'Dispositivo '+i,active:i===0?1:0,created_at:'2026-12-01'}));
+  const view=render(React.createElement(TeamManagementPage,{slug:'koi-sushi',data:{...data,devices},onRefresh:async()=>{}}));
+  const panel=screen.getByText('Acessos da equipe').closest('section');
+  assert.equal(panel.querySelectorAll('article').length,10);
+  assert.ok(panel.querySelector('button.button.danger'));
+  assert.equal(screen.getAllByRole('button',{name:'Liberar acesso'}).length,9);
+  const pag=panel.querySelector('footer');
+  const buttons=pag.querySelectorAll('button');
+  assert.equal(buttons[0].disabled,true);assert.equal(buttons[1].disabled,false);
+  fireEvent.click(buttons[1]);
+  assert.equal(buttons[0].disabled,false);assert.equal(buttons[1].disabled,true);
+  assert.equal(panel.querySelectorAll('article').length,2);
+  view.unmount();cleanup();
+});
