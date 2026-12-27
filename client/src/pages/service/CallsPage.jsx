@@ -1,3 +1,5 @@
+import {formatDateTime as date} from '../../services/dates/format-date.js';
+import {pricedItemTotal as itemTotal} from '../../services/orders/order-pricing.js';
 import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
 import {useState} from 'react';
 import EmptyState from '../../components/ui/EmptyState.jsx';
@@ -5,8 +7,6 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import StaffOrderComposerDialog from '../../components/service/StaffOrderComposerDialog.jsx';
 import {money} from '../../../../public/shared/formatting.js';
 
-function date(value){if(!value)return '';const parsed=Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(value)?value:`${value.replace(' ','T')}Z`);return Number.isFinite(parsed)?new Date(parsed).toLocaleString('pt-BR'):'';}
-function itemTotal(item){const discounted=Number(item.promoDiscountQuantity||0),free=Number(item.promoFreeQuantity||0),unit=Number(item.unitPriceCents||0);return Math.max(0,Number(item.quantity)-free-discounted)*unit+discounted*Number(item.promoDiscountPriceCents??unit);}
 function CallRow({call,data,onAction,onOrder,onTab}){
   const tab=data.tabs.find(item=>item.id===call.tab_id),orders=data.orders.filter(order=>order.tab_id===call.tab_id&&order.status!=='cancelled');
   const total=orders.reduce((sum,order)=>sum+order.items.reduce((amount,item)=>amount+itemTotal(item),0),0);

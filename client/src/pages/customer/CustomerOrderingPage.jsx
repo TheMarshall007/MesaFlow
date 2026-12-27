@@ -1,3 +1,4 @@
+import {pricedItemTotal as itemTotal} from '../../services/orders/order-pricing.js';
 import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
@@ -7,12 +8,6 @@ import ProductCard from '../../components/customer/ProductCard.jsx';
 
 const tabPath=(slug,token,suffix='')=>`/api/public/${encodeURIComponent(slug)}/tab/${encodeURIComponent(token)}${suffix}`;
 const orderStatusLabels={new:'Novo',preparing:'Preparando',ready:'Pronto',served:'Entregue',cancelled:'Cancelado'};
-
-function itemTotal(item){
-  const regular=Math.max(0,Number(item.quantity)-Number(item.promoFreeQuantity||0)-Number(item.promoDiscountQuantity||0))*Number(item.unitPriceCents||0);
-  const discounted=Number(item.promoDiscountQuantity||0)*Number(item.promoDiscountPriceCents??item.unitPriceCents??0);
-  return regular+discounted;
-}
 
 function formatPromotionItem(item){
   if(item.promoFreeQuantity)return `${item.promoFreeQuantity} de ${item.quantity} grátis${item.promotionName?` · ${item.promotionName}`:''}`;

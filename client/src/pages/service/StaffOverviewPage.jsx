@@ -1,3 +1,4 @@
+import {orderItemsTotal} from '../../services/orders/order-pricing.js';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import {money} from '../../../../public/shared/formatting.js';
@@ -7,7 +8,7 @@ function CallRow({call,onAction,canManage}){
 }
 
 function OrderRow({order}){
-  const total=order.items.reduce((sum,item)=>sum+Math.max(0,item.quantity-(item.promoFreeQuantity||0)-(item.promoDiscountQuantity||0))*(item.unitPriceCents||0)+(item.promoDiscountQuantity||0)*(item.promoDiscountPriceCents??item.unitPriceCents??0),0);
+  const total=orderItemsTotal(order.items);
   return <article className="row"><div className="row-main"><div className="row-title">Pedido #{order.id} · Mesa {order.table_number} · {order.tab_code} <StatusBadge status={order.status}/></div><div className="row-sub">{order.items.map(item=>`${item.quantity}× ${item.name}`).join(' · ')}{total?` · ${money(total)}`:''}</div></div></article>;
 }
 

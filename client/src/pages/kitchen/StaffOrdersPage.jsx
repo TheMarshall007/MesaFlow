@@ -1,3 +1,4 @@
+import {parseTimestamp as timestamp} from '../../services/dates/format-date.js';
 import {useModalActions} from '../../components/ui/ModalProvider.jsx';
 import {useEffect,useState} from 'react';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
@@ -6,7 +7,6 @@ import {requestJson} from '../../services/api.js';
 import {staffApiPath} from '../../hooks/team/useStaffState.js';
 
 const stages={new:['preparing','Iniciar preparo'],preparing:['ready','Marcar como pronto'],ready:['served','Confirmar entrega']};
-function timestamp(value){if(!value)return NaN;return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(value)?value:`${value.replace(' ','T')}Z`);}
 function elapsed(value,now){const start=timestamp(value);if(!Number.isFinite(start))return '—';const seconds=Math.max(0,Math.floor((now-start)/1000)),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60),rest=seconds%60;return hours?`${hours}:${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`:`${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`;}
 
 export default function StaffOrdersPage({slug,data,onRefresh}){

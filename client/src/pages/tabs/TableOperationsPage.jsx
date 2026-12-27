@@ -1,3 +1,5 @@
+import {formatDateTime} from '../../services/dates/format-date.js';
+import {orderItemsTotal,tabItemTotal} from '../../services/orders/order-pricing.js';
 import {useModalActions} from '../../components/ui/ModalProvider.jsx';
 import ModalOverlay, {ModalCard} from '../../components/ui/ModalOverlay.jsx';
 ﻿import {useState} from 'react';
@@ -23,8 +25,8 @@ function TableCard({table,tabs,slug,qrMode,permissions,onOrder,onTransfer,onClos
 
 function TabDetailsDialog({tab,orders,onClose}){
   const activeOrders=orders.filter(order=>order.tab_id===tab.id&&order.status!=='cancelled');
-  const total=activeOrders.reduce((sum,order)=>sum+order.items.reduce((subtotal,item)=>subtotal+Number(item.line_total_cents??item.subtotal_cents??Number(item.unit_price_cents||0)*Number(item.quantity||0)),0),0);
-  const date=value=>value?new Date(`${value.replace(' ','T')}Z`).toLocaleString('pt-BR'):'Em aberto';
+  const total=activeOrders.reduce((sum,order)=>sum+orderItemsTotal(order.items,tabItemTotal),0);
+  const date=value=>formatDateTime(value,'Em aberto');
   return <ModalOverlay onDismiss={()=>{onClose();}}><ModalCard as="section" className="dialog-card call-tab-dialog" role="dialog" aria-modal="true" aria-labelledby="tab-details-title"><button type="button" className="dialog-close" aria-label="Fechar comanda" onClick={onClose}>?</button><p className="eyebrow">MESA {tab.table_number} · {tab.code}</p><h2 id="tab-details-title">Comanda da mesa {tab.table_number}</h2><p className="subtle">{tab.label||tab.code} · {tab.festival_guests||0} participante(s) do festival · {tab.status==='open'?'Aberta':'Encerrada'}</p><div className="tab-audit-times"><div><span>Aberta em</span><strong>{date(tab.opened_at)}</strong></div><div><span>{tab.status==='open'&&tab.closed_at?'Último encerramento':'Encerrada em'}</span><strong>{date(tab.closed_at)}</strong></div></div>{activeOrders.length?activeOrders.map(order=><article className="call-tab-order" key={order.id}><header className="call-tab-order-heading"><strong>Pedido #{order.id}</strong><StatusBadge status={order.status}/></header>{order.items.map((item,index)=><p key={item.id||index}>{item.quantity}? {item.name}{item.options?.length?` · ${item.options.map(option=>`${option.group}: ${option.value}`).join(' · ')}`:''}{item.note?` · ${item.note}`:''}</p>)}</article>):<EmptyState>Ainda não há pedidos nesta comanda.</EmptyState>}<div className="cart-total call-tab-total"><span>Total estimado</span><strong>{money(total)}</strong></div><p className="hint">Pedidos cancelados n?o entram no total estimado. Fechamento feito pela equipe.</p><button type="button" className="button ghost full" onClick={onClose}>Fechar comanda</button></ModalCard></ModalOverlay>;
 }
 
