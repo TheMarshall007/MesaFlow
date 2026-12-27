@@ -15,7 +15,7 @@ export function createMenuStaffRoutes(dependencies) {
             return send(res,201,{id});
           }
           if(req.method==='PATCH'&&(m=sub.match(/^\/products\/(\d+)$/))) {
-            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');const input=await body(req),productId=Number(m[1]),name=String(input.name??'').trim(),price=Number(input.priceCents),categoryId=Number(input.categoryId)||null;
+            if(!can(user,'manageProducts'))return fail(res,403,'Sem permissão de gestão');const input=await body(req),productId=Number(m[1]),name=String(input.name??'').trim(),price=Number(input.priceCents),categoryId=Number(input.categoryId)||null;
             const product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);if(!product)return fail(res,404,'Produto não encontrado');
             if(!name||!Number.isInteger(price)||price<0||price>100000000||!['menu','festival'].includes(input.kind))return fail(res,400,'Confira nome, tipo e preço');
             const options=Array.isArray(input.options)?input.options:[];if(options.some(option=>!String(option.name??'').trim()||!Array.isArray(option.choices)))return fail(res,400,'Opções inválidas');if(categoryId&&!db.prepare('SELECT 1 FROM categories WHERE id=? AND restaurant_id=?').get(categoryId,restaurant.id))return fail(res,400,'Categoria inválida');
@@ -25,7 +25,7 @@ export function createMenuStaffRoutes(dependencies) {
             return send(res,200,{ok:true});
           }
           if(req.method==='POST'&&(m=sub.match(/^\/products\/(\d+)\/image$/))) {
-            if(!hasAdminAccess(user))return fail(res,403,'Sem permissão de gestão');
+            if(!can(user,'manageProducts'))return fail(res,403,'Sem permissão de gestão');
             const productId=Number(m[1]),product=db.prepare('SELECT id FROM products WHERE id=? AND restaurant_id=?').get(productId,restaurant.id);
             if(!product)return fail(res,404,'Produto não encontrado');
             const image=await uploadedProductImage(req),relative=`uploads/${restaurant.id}/products/${productId}.webp`,file=resolve(uploadRoot,String(restaurant.id),'products',`${productId}.webp`);

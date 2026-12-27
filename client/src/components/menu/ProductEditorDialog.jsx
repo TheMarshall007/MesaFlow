@@ -5,6 +5,9 @@ import PanelHeader from '../ui/PanelHeader.jsx';
 import FormField from '../ui/FormField.jsx';
 import ModalOverlay, {ModalCard} from '../ui/ModalOverlay.jsx';
 import {useState} from 'react';
+import CheckboxField from '../ui/CheckboxField.jsx';
+import ImagePickerField from '../ui/ImagePickerField.jsx';
+import './product-catalog.css';
 import {requestJson} from '../../services/api.js';
 
 const blankProduct={name:'',category_id:'',description:'',kind:'menu',requires_prep:1,price_cents:0,options:[],festival_eligible:0,sells_extra:1,available:1};
@@ -35,17 +38,23 @@ export default function ProductEditorDialog({slug,product,categories,onClose,onS
   }
   return <ModalOverlay onDismiss={()=>{if(!saving)onClose();}}><ModalCard as="form" className="dialog-card product-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="product-editor-title" onSubmit={submit}>
     <DialogHeader id="product-editor-title" title={product?'Editar produto':'Adicionar produto'} onClose={onClose} eyebrow="CATÁLOGO" disabled={saving}/>
+    <section className="product-editor-section"><h3>Identificação</h3><div className="product-editor-fields">
     <FormField>Nome<input required maxLength={120} value={values.name} onChange={event=>update('name',event.target.value)}/></FormField>
     <FormField>Categoria<select value={values.categoryId} onChange={event=>update('categoryId',event.target.value)}><option value="">Sem categoria</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></FormField>
     <FormField>Descrição<input maxLength={240} value={values.description} onChange={event=>update('description',event.target.value)}/></FormField>
-    <div className="grid"><FormField>Tipo<select value={values.kind} onChange={event=>{const kind=event.target.value;setValues(current=>({...current,kind,...(!product?{requiresPrep:kind!=='festival'}:{})}));}}><option value="menu">À la carte</option><option value="festival">Participante do festival</option></select></FormField><FormField>Preço em reais<input required type="number" min="0" step="0.01" value={values.price} onChange={event=>update('price',event.target.value)}/></FormField></div>
+    </div></section>
+    <section className="product-editor-section"><h3>Tipo de produto</h3><div className="product-editor-fields"><FormField>Tipo<select value={values.kind} onChange={event=>{const kind=event.target.value;setValues(current=>({...current,kind,...(!product&&!savedProductId?{requiresPrep:kind!=='festival'}:{})}));}}><option value="menu">À la carte</option><option value="festival">Participante do festival</option></select></FormField>
+    </div></section>
+    <section className="product-editor-section"><h3>Preço</h3><FormField>Preço em reais<input required type="number" min="0" step="0.01" value={values.price} onChange={event=>update('price',event.target.value)}/></FormField>
+    </section>
+    <section className="product-editor-section"><h3>Configurações</h3><div className="product-editor-checks">
+    <CheckboxField label="Exige preparo na cozinha" description="Desmarque para cobranças como a adesão ao festival. A mudança também atualiza pedidos em andamento." checked={values.requiresPrep} onChange={event=>update('requiresPrep',event.target.checked)}/>
+    <CheckboxField label="Disponível no cardápio" description="" checked={values.available} onChange={event=>update('available',event.target.checked)}/>
+    <CheckboxField label="Elegível a benefício de festival" description="" checked={values.festivalEligible} onChange={event=>update('festivalEligible',event.target.checked)}/>
+    <CheckboxField label="Vender unidades acima do benefício" description="" checked={values.sellsExtra} onChange={event=>update('sellsExtra',event.target.checked)}/>
+    </div></section>
     <section className="product-option-groups"><PanelHeader><div><h3>Opções para o cliente</h3><p className="subtle">Adicione grupos de escolha, como tipo de arroz ou tamanho.</p></div><button type="button" className="button small ghost" onClick={()=>setOptions(current=>[...current,{name:'',choices:['']}])}>Adicionar grupo</button></PanelHeader>{options.length?options.map((option,index)=><fieldset className="panel product-option-group" key={`option-${index}`}><legend>Grupo {index+1}</legend><FormField>Nome do grupo<input required value={option.name} onChange={event=>updateOption(index,{name:event.target.value})} placeholder="Ex.: Tipo de arroz"/></FormField><div className="product-option-choices">{option.choices.map((choice,choiceIndex)=><label className="field product-option-choice" key={`choice-${choiceIndex}`}>Escolha {choiceIndex+1}<span><input required value={choice} onChange={event=>updateOption(index,{choices:option.choices.map((value,current)=>current===choiceIndex?event.target.value:value)})} placeholder="Ex.: Normal"/><button type="button" className="button small ghost" aria-label={`Remover escolha ${choiceIndex+1} do grupo ${index+1}`} onClick={()=>updateOption(index,{choices:option.choices.filter((_,current)=>current!==choiceIndex)})}>Remover</button></span></label>)}</div><div className="row-actions"><button type="button" className="button small ghost" onClick={()=>updateOption(index,{choices:[...option.choices,'']})}>Adicionar escolha</button><button type="button" className="button small ghost" onClick={()=>setOptions(current=>current.filter((_,optionIndex)=>optionIndex!==index))}>Remover grupo</button></div></fieldset>):<div className="product-option-empty">Sem opções configuradas. O produto será adicionado sem escolhas extras.</div>}</section>
-    <FormField><input type="checkbox" checked={values.requiresPrep} onChange={event=>update('requiresPrep',event.target.checked)}/> Exige preparo na cozinha<small>Desmarque para cobranças como a adesão ao festival. A mudança também atualiza pedidos em andamento.</small></FormField>
-    <FormField><input type="checkbox" checked={values.available} onChange={event=>update('available',event.target.checked)}/> Disponível no cardápio</FormField>
-    <FormField><input type="checkbox" checked={values.festivalEligible} onChange={event=>update('festivalEligible',event.target.checked)}/> Elegível a benefício de festival</FormField>
-    <FormField><input type="checkbox" checked={values.sellsExtra} onChange={event=>update('sellsExtra',event.target.checked)}/> Vender unidades acima do benefício</FormField>
-    <FormField>Foto do produto<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>setImage(event.target.files?.[0]||null)}/><small>JPEG, PNG ou WebP, até 8 MB.</small></FormField>
-    {product?.imageUrl&&<img className="product-editor-preview" src={product.imageUrl} alt={`Foto de ${product.name}`}/>}
+    <section className="product-editor-section"><h3>Foto</h3><ImagePickerField value={image} onChange={setImage} currentUrl={product?.imageUrl} disabled={saving}/></section>
     {error&&<FeedbackMessage>{error}</FeedbackMessage>}<DialogActions><button type="button" className="button ghost" disabled={saving} onClick={onClose}>Cancelar</button><button type="submit" className="button primary" disabled={saving}>{saving?'Salvando…':product?'Salvar alterações':'Cadastrar produto'}</button></DialogActions>
   </ModalCard></ModalOverlay>;
 }

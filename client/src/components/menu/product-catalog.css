@@ -1,0 +1,49 @@
+.catalog-products-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:14px;margin:22px 0 12px;padding:16px;border:1px solid #34332e;border-radius:16px;background:#191a18}
+.catalog-products-toolbar>label{display:grid;gap:6px;flex:1 1 150px;color:#c1b8a6;font-size:.86rem}
+.catalog-products-toolbar input,.catalog-products-toolbar select{min-width:0;width:100%;box-sizing:border-box}
+.catalog-products-view{display:flex;gap:4px;padding:4px;border:1px solid #39352d;border-radius:12px}
+.catalog-products-view [aria-pressed="true"]{background:#403729;color:#f2d7a5}
+.catalog-products-count,.catalog-product-category{color:#b7ac98;font-size:.85rem}
+.catalog-products-items{display:grid;gap:14px}
+.catalog-products-items.is-cards{grid-template-columns:repeat(auto-fill,minmax(min(235px,100%),1fr))}
+.catalog-product{min-width:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #38352d;border-radius:18px;background:linear-gradient(145deg,#24221c,#181a18)}
+.catalog-product-photo{display:grid;place-items:center;overflow:hidden;aspect-ratio:16/9;background:linear-gradient(135deg,#30291e,#191a18);color:#b4a58c;font-size:.85rem}
+.catalog-product-photo img,.image-picker-preview img{width:100%;height:100%;object-fit:cover}
+.catalog-product-info{flex:1;padding:16px;min-width:0}
+.catalog-product-tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.catalog-product-tags .product-availability-badge{position:static}
+.catalog-product-category{margin:12px 0 4px}
+.catalog-product h3{margin:0;color:#efd6a8;overflow-wrap:anywhere}
+.catalog-product-description{color:#bcb4a7;font-size:.9rem;overflow-wrap:anywhere}
+.catalog-product-price{color:#efd6a8;font-weight:700;margin:10px 0 4px}
+.catalog-product-edit{align-self:start;margin:0 16px 16px}
+.catalog-products-items.is-list .catalog-product{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center}
+.is-list .catalog-product-photo{aspect-ratio:1;height:100%;min-height:96px}
+.is-list .catalog-product-category{margin-top:4px}
+.is-list .catalog-product-edit{align-self:center;margin:12px}
+.product-editor-section,.product-option-groups{display:grid;gap:12px;border-bottom:1px solid #51432e;padding:6px 0 20px}
+.product-editor-section h3,.product-option-groups h3{margin:0;color:#efd6a8}
+.product-editor-fields,.product-editor-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.product-editor-fields>.field:last-child:nth-child(odd){grid-column:1/-1}
+.product-editor-dialog .field{min-width:0;display:flex;flex-direction:column;gap:6px}
+.product-editor-dialog .field :is(input,select,textarea){box-sizing:border-box;min-width:0;width:100%}
+.checkbox-field{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #38352d;border-radius:12px;background:#1b1b18;cursor:pointer}
+.checkbox-field input{width:18px;height:18px;flex:0 0 18px;accent-color:#b29458;margin:2px 0 0}
+.checkbox-field span,.image-picker-controls{display:grid;gap:5px;min-width:0}
+.checkbox-field strong{font-size:.92rem;font-weight:600}
+.checkbox-field small,.image-picker-controls small{color:#b7ac98;line-height:1.4}
+.image-picker-field{display:flex;gap:14px;align-items:center;padding:12px;border:1px solid #38352d;border-radius:14px}
+.image-picker-preview{width:86px;height:70px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:9px;background:#28241c;color:#b7ac98;font-size:.75rem}
+.image-picker-controls{flex:1}
+.image-picker-label{font-weight:600;color:#efd6a8}
+.image-picker-controls input[type="file"]{max-width:100%;width:100%;font-size:.82rem;color:#c1b8a6}
+.image-picker-controls input::file-selector-button{border:1px solid #806842;border-radius:8px;padding:8px 10px;background:#30291e;color:#efd6a8;cursor:pointer;margin-right:8px}
+.image-picker-controls button{justify-self:start}
+@media(max-width:620px){
+ .product-editor-fields,.product-editor-checks{grid-template-columns:1fr}
+ .catalog-products-items.is-list .catalog-product{grid-template-columns:76px minmax(0,1fr)}
+ .is-list .catalog-product-edit{grid-column:2;justify-self:start;margin:0 12px 12px}
+ .is-list .catalog-product-photo{grid-row:span 2}
+ .image-picker-field{align-items:flex-start}
+ .image-picker-preview{width:58px;height:58px}
+}
