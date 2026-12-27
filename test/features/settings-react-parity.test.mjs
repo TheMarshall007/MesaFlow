@@ -78,3 +78,18 @@ test('cartões de cargo resumem permissões e preservam proteção',()=>{
   assert.equal(within(server).getByText('1 permissão').tagName,'SUMMARY');
   assert.equal(Boolean(within(server).getByRole('button',{name:'Editar'})),true);
 });
+
+test('nova regra por mesa permite ajustar opções no modal antes de salvar',async()=>{
+  mount({...initial,tables:[...initial.tables,{id:1,number:1,area:'Salão'}]});
+  fireEvent.click(screen.getByRole('button',{name:'Regras por mesa'}));
+  fireEvent.click(screen.getByRole('button',{name:'Adicionar regra'}));
+  const dialog=screen.getByRole('dialog',{name:'Adicionar regra'});
+  assert.equal(within(dialog).getByRole('button',{name:'Adicionar regra'}).disabled,true);
+  fireEvent.change(within(dialog).getByLabelText('Mesa'),{target:{value:'1'}});
+  fireEvent.click(within(dialog).getByLabelText('Aceitar pedidos'));
+  fireEvent.click(within(dialog).getByRole('button',{name:'Adicionar regra'}));
+  await waitFor(()=>assert.equal(requests.length,1));
+  assert.equal(requests[0].body.tableId,1);
+  assert.equal(requests[0].body.allow_orders,false);
+  await waitFor(()=>assert.equal(Boolean(screen.queryByRole('dialog',{name:'Adicionar regra'})),false));
+});
