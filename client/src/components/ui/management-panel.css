@@ -1,0 +1,2 @@
+.management-panel-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:620px){.management-panel>.panel-head{flex-wrap:wrap}.management-panel-actions{margin-inline-start:auto}}

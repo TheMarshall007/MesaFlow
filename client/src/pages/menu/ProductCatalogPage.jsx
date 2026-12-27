@@ -1,7 +1,7 @@
+import ManagementPanel from '../../components/ui/ManagementPanel.jsx';
 import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
 import FilterField from '../../components/ui/FilterField.jsx';
 import ViewModeToggle from '../../components/ui/ViewModeToggle.jsx';
-import PanelHeader from '../../components/ui/PanelHeader.jsx';
 import {useMemo,useState} from 'react';
 import {money} from '../../../../public/shared/formatting.js';
 import EmptyState from '../../components/ui/EmptyState.jsx';
@@ -19,10 +19,9 @@ export default function ProductCatalogPage({slug,data,onRefresh}){
     (!search||normalize(product.name).includes(normalize(search.trim())))&&
     (!category||(category==='none'?!product.category_id:String(product.category_id)===category))&&
     (!availability||(availability==='available'?Boolean(product.available):!product.available)));
-  return <section className="panel catalog-products">
-    <PanelHeader><div><p className="eyebrow">CATÁLOGO</p><h2>Cardápio</h2><p className="subtle">Gerencie produtos, opções e disponibilidade.</p></div>
+  return <ManagementPanel type="catalog" className="catalog-products" actions={<>
       <button type="button" className="button primary" onClick={()=>setEditing({})}>Adicionar produto</button>
-    </PanelHeader>
+    </>}>
     <FilterToolbar label="Filtros do cardápio">
       <FilterField label="Buscar produto"><input type="search" value={search} placeholder="Nome do produto" onChange={event=>setSearch(event.target.value)}/></FilterField>
       <FilterField label="Categoria"><select value={category} onChange={event=>setCategory(event.target.value)}><option value="">Todas</option><option value="none">Sem categoria</option>{categories.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></FilterField>
@@ -45,5 +44,5 @@ export default function ProductCatalogPage({slug,data,onRefresh}){
         <button type="button" className="button small ghost catalog-product-edit" onClick={()=>setEditing(product)}>Editar produto</button>
       </article>)}</div>:<EmptyState>{products.length?'Nenhum produto encontrado com estes filtros.':'Nenhum produto cadastrado.'}</EmptyState>}
     {editing&&<ProductEditorDialog slug={slug} product={editing.id?editing:null} categories={categories} onClose={()=>setEditing(null)} onSaved={onRefresh}/>}
-  </section>;
+  </ManagementPanel>;
 }

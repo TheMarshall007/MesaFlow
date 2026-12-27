@@ -1,3 +1,4 @@
+import ManagementPanel from '../ui/ManagementPanel.jsx';
 import {useEffect,useState} from 'react';
 import {defaultOrderTiming,orderTimingStages} from '../../../../public/features/orders/timing.js';
 import {requestJson} from '../../services/api.js';
@@ -27,9 +28,7 @@ export default function OrderTimingSettings({slug,settings,onRefresh}){
       await onRefresh();setDirty(false);
     }catch(error){notify(error.message,{type:'error'});}finally{setSaving(false);}
   }
-  return <section className="panel settings-section" id="settings-order-timing">
-    <p className="eyebrow">OPERAÇÃO</p><h3>Tempo dos pedidos</h3>
-    <p className="subtle">Defina a exibição e os limites usados pela gestão e pela cozinha.</p>
+  return <ManagementPanel type="settingsTiming" className="settings-section" id="settings-order-timing" heading="h3" eyebrow="OPERAÇÃO" title="Tempo dos pedidos" description="Defina a exibição e os limites usados pela gestão e pela cozinha.">
     <form className="grid" onSubmit={submit} noValidate>
       <label className="settings-toggle"><input type="checkbox" checked={draft.showElapsed} onChange={event=>{setDirty(true);setDraft(current=>({...current,showElapsed:event.target.checked}));}}/> Exibir tempo nos cartões</label>
       {orderTimingStages.map(stage=><fieldset className="order-timing-fields" key={stage}><legend>{labels[stage]}</legend>
@@ -38,5 +37,5 @@ export default function OrderTimingSettings({slug,settings,onRefresh}){
       </fieldset>)}
       <button className="button primary" type="submit" disabled={saving}>{saving?'Salvando…':'Salvar tempos'}</button>
     </form>
-  </section>;
+  </ManagementPanel>;
 }

@@ -1,3 +1,4 @@
+import ManagementPanel from '../../components/ui/ManagementPanel.jsx';
 import OrderQueue from '../../components/orders/OrderQueue.jsx';
 import useOrderViewPreferences from '../../hooks/team/useOrderViewPreferences.js';
 import {useNotifications} from '../../components/ui/NotificationProvider.jsx';
@@ -52,12 +53,11 @@ function ManagedOrderQueue({slug,data,onRefresh}){
   }
   const history=data.orders.filter(order=>['served','cancelled'].includes(order.status));
   return <>
-    <section className="panel kitchen-page">
-      <PanelHeader><div><p className="eyebrow">GESTÃO DO SALÃO</p><h2>Pedidos em andamento</h2><p className="subtle">As opções de visualização são pessoais.</p></div></PanelHeader>
+    <ManagementPanel type="orders" className="kitchen-page">
       {busy&&<p role="status">Atualizando pedido…</p>}
       <OrderQueue orders={data.orders} eligibleProductIds={grouping.eligibleProductIds} preferences={preferences}
         onPreferencesChange={setPreferences} permissions={busy?{}:permissions} onStatus={changeStatus} timing={data.orderTiming}/>
-    </section>
+    </ManagementPanel>
     {history.length>0&&<details className="panel"><summary>Pedidos concluídos ou cancelados ({history.length})</summary><div className="rows">{history.slice(0,30).map(order=>
       <OrderCard key={order.id} className="row staff-order-row" title={`Pedido #${order.id} · Mesa ${order.table_number} · ${order.tab_code}`} status={order.status}>
         <div className="row-sub">{order.items.map(item=>`${item.quantity}× ${item.name}`).join(' · ')}</div>
