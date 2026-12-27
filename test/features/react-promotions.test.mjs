@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import React from 'react';
@@ -11,6 +11,7 @@ const {render,screen,fireEvent,waitFor,cleanup}=await import('@testing-library/r
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 const {default:PromotionEditorDialog}=await vite.ssrLoadModule('/src/components/menu/PromotionEditorDialog.jsx');
 const {default:PromotionManagementPage}=await vite.ssrLoadModule('/src/pages/menu/PromotionManagementPage.jsx');
+const {ModalProvider}=await vite.ssrLoadModule('/src/components/ui/ModalProvider.jsx');
 await vite.close();
 const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 const products=[
@@ -52,7 +53,7 @@ test('benefício seleciona somente elegíveis, envia preço individual e edita c
   }finally{view.unmount();cleanup();}
   const promo={id:41,name:'Oferta',kind:'discount',active:true,days:[],start_time:'17:00',end_time:'23:59',starts_on:'2026-12-26',ends_on:null,productIds:[7],prices:{7:1999}};
   const toggles=[];globalThis.fetch=async(path,options={})=>{toggles.push({url:String(path),method:options.method});return response({ok:true});};
-  const management=render(React.createElement(PromotionManagementPage,{slug:'koi-sushi',data:{products,promotions:[promo,{...promo,id:42,name:'Pausada',active:false}]},onRefresh:()=>{}}));
+  const management=render(React.createElement(ModalProvider,null,React.createElement(PromotionManagementPage,{slug:'koi-sushi',data:{products,promotions:[promo,{...promo,id:42,name:'Pausada',active:false}]},onRefresh:()=>{}})));
   try{
     assert.match(screen.getAllByText(/Temaki salmão/)[0].textContent,/19.99/);
     fireEvent.click(screen.getByRole('button',{name:'Pausar'}));await waitFor(()=>assert.equal(toggles.length,1));

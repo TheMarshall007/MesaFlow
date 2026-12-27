@@ -104,3 +104,24 @@ test('QR fixo não oferece entrega de cartão físico',()=>{
     assert.equal(screen.queryByRole('button',{name:'Abrir comanda'}),null);
   }finally{view.unmount();cleanup();}
 });
+test('garçom autorizado entrega cartão e recebe orientação quando falta mesa',async()=>{
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({tabs:[]}),{status:201,headers:{'content-type':'application/json'}});};
+  const data=fixture({currentUser:{permissions:{viewOpenTabs:true,openTabs:true}},qrSettings:{qr_mode:'cards'},tabs:[],cards:[{id:3,code:'CARD-03',active:1}]});
+  const view=render(React.createElement(TableOperationsPage,{slug:'koi-sushi',data,onRefresh:async()=>{}}));
+  try{
+    assert.equal(screen.queryByRole('button',{name:'+ Adicionar mesa'}),null);
+    fireEvent.click(screen.getByRole('button',{name:'Entregar cartão'}));
+    const dialog=screen.getByRole('dialog',{name:'Entregar cartão'});
+    fireEvent.change(within(dialog).getByLabelText('Cartão físico disponível'),{target:{value:'3'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Vincular e entregar'}));
+    assert.match(screen.getByRole('alert').textContent,/Selecione uma mesa/);
+    assert.equal(calls,0);
+    assert.equal(document.activeElement,within(dialog).getByLabelText('Mesa'));
+    fireEvent.click(screen.getByRole('button',{name:'Dispensar notificação'}));
+    fireEvent.change(within(dialog).getByLabelText('Mesa'),{target:{value:'1'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Vincular e entregar'}));
+    await waitFor(()=>assert.match(screen.getByRole('status').textContent,/Cartão vinculado à mesa/));
+    assert.equal(calls,1);
+  }finally{view.unmount();cleanup();}
+});

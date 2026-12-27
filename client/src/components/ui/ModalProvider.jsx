@@ -1,3 +1,4 @@
+import {NotificationProvider} from './NotificationProvider.jsx';
 import DialogActions from './DialogActions.jsx';
 import DialogHeader from './DialogHeader.jsx';
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
@@ -27,7 +28,7 @@ export function ModalProvider({children}){
   });
   useEffect(()=>()=>{pending.current?.(null);pending.current=null;},[]);
   const actions={confirm:(message,options)=>ask('confirm',message,options),prompt:(message,options)=>ask('prompt',message,options)};
-  return <ModalContext.Provider value={actions}>{children}{request&&<PromptContent request={request} finish={finish}/>}</ModalContext.Provider>;
+  return <NotificationProvider><ModalContext.Provider value={actions}>{children}{request&&<PromptContent request={request} finish={finish}/>}</ModalContext.Provider></NotificationProvider>;
 }
 
 export function useModalActions(){

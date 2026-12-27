@@ -1,3 +1,4 @@
+import {useNotifications} from '../../components/ui/NotificationProvider.jsx';
 import FeedbackMessage from '../../components/ui/FeedbackMessage.jsx';
 import {useEffect,useMemo,useState} from 'react';
 import StaffLayout from '../../components/team/StaffLayout.jsx';
@@ -16,8 +17,9 @@ import StaffLoginPage from './StaffLoginPage.jsx';
 import {initialStaffView,staffViewsFor,staffSessionExpired} from '../../services/navigation/staff-access.js';
 
 export default function StaffDashboardPage({slug,initialState}){
+  const {notify}=useNotifications();
   const {data,error,refresh}=useStaffState(slug,initialState);
-  const [activeView,setActiveView]=useState(()=>initialStaffView(initialState.currentUser.permissions||{})),[notice,setNotice]=useState('');
+  const [activeView,setActiveView]=useState(()=>initialStaffView(initialState.currentUser.permissions||{}));
   const permissions=data.currentUser.permissions||{};
   useEffect(()=>{applyBrandTheme(data.restaurant.primary_color);},[data.restaurant.primary_color]);
   const availableViews=useMemo(()=>staffViewsFor(permissions),[permissions]);
@@ -26,13 +28,13 @@ export default function StaffDashboardPage({slug,initialState}){
 
   async function callAction(item,action){
     const suffix=action==='arrival-done'?`/arrivals/${item.id}/done`:`/calls/${item.id}/${action}`;
-    try{await requestJson(staffApiPath(slug,suffix),{method:'PATCH'});setNotice(action==='claim'?'Chamado assumido.':action==='arrival-done'?'Chegada registrada.':'Chamado concluído.');await refresh();}
-    catch(actionError){setNotice(actionError.message);}
+    try{await requestJson(staffApiPath(slug,suffix),{method:'PATCH'});notify(action==='claim'?'Chamado assumido.':action==='arrival-done'?'Chegada registrada.':'Chamado concluído.');await refresh();}
+    catch(actionError){notify(actionError.message,{type:'error'});}
   }
   async function logout(){try{await requestJson(staffApiPath(slug,'/logout'),{method:'POST'});}finally{window.location.assign(`/r/${encodeURIComponent(slug)}/equipe`);}}
 
   const content=activeView==='calls'?<CallsPage slug={slug} data={data} onAction={callAction} onRefresh={refresh}/>:activeView==='orders'?<StaffOrdersPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='tables'?<TableOperationsPage slug={slug} data={data} onRefresh={refresh} onSettings={()=>setActiveView('settings')}/>:activeView==='menu'?<ProductCatalogPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='promos'?<PromotionManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='team'?<TeamManagementPage slug={slug} data={data} onRefresh={refresh}/>:activeView==='settings'?<RestaurantSettingsPage slug={slug} data={data} onRefresh={refresh}/>:<StaffOverviewPage data={data} onView={setActiveView} onAction={callAction}/>;
   return <StaffLayout data={data} slug={slug} views={availableViews} activeView={activeView} onView={setActiveView} onLogout={logout}>
-    {notice&&<p role="status" className="kitchen-notice">{notice}</p>}{error&&<FeedbackMessage>{error.message}</FeedbackMessage>}{content}
+    {error&&<FeedbackMessage>{error.message}</FeedbackMessage>}{content}
   </StaffLayout>;
 }

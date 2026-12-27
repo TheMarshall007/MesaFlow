@@ -1,0 +1,9 @@
+.notification-stack{position:fixed;z-index:3000;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.notification-toast{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid #8e754e;border-radius:14px;background:linear-gradient(110deg,#30291e,#1c1d1b);box-shadow:0 12px 36px #0008;color:#f4dfb7;font-size:14px;line-height:1.4;pointer-events:auto;animation:notification-in .2s ease-out}
+.notification-toast>span:nth-child(2){flex:1;overflow-wrap:anywhere}
+.notification-icon{display:grid;place-items:center;flex:0 0 24px;height:24px;border:1px solid currentColor;border-radius:50%;font-weight:700}
+.notification-error{border-color:#aa6657;color:#ffd1c3;background:linear-gradient(110deg,#352521,#201c1b)}
+.notification-toast button{display:grid;place-items:center;flex:0 0 28px;height:28px;border:1px solid #ffffff40;border-radius:50%;background:transparent;color:inherit;font-size:20px;cursor:pointer}
+.notification-toast button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@keyframes notification-in{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){.notification-toast{animation:none}}

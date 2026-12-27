@@ -20,3 +20,6 @@
 .settings-page .settings-toggle:focus-within{outline:2px solid var(--gold);outline-offset:3px}
 
 .table-operations .panel-head>.row-actions{flex-wrap:wrap;justify-content:flex-end}
+
+.table-operations .salon-header-action{width:172px;min-height:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;padding:8px 12px;font-size:13px;line-height:1.2}
+@media(max-width:420px){.table-operations .panel-head>.row-actions{width:100%;justify-content:flex-start}.table-operations .salon-header-action{flex:1 1 140px;width:auto}}
